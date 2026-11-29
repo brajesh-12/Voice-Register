@@ -2,6 +2,7 @@
 // server or the AI is unavailable, the app keeps working in Basic mode.
 import { parse } from './rules.js';
 import { todayKey } from './dates.js';
+import { getLanguage } from './i18n.js';
 
 export async function getStatus() {
   try {
@@ -20,6 +21,7 @@ export async function transcribeAudio(blob, project) {
     headers: {
       'Content-Type': blob.type || 'audio/webm',
       'x-worker-names': encodeURIComponent(JSON.stringify(names)),
+      'x-lang': getLanguage(),
     },
     body: blob,
   });

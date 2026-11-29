@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { monthKey } from '../lib/dates.js';
+import { locale, t } from '../lib/i18n.js';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// "Jan" / "जन॰" in the app's language
+const monthName = (i) => new Date(2026, i, 1).toLocaleDateString(locale(), { month: 'short' });
 
 // Jump straight to any month: pick a year, then tap a month. Future months are disabled.
 export default function MonthPicker({ value, onPick, onClose }) {
@@ -15,16 +17,16 @@ export default function MonthPicker({ value, onPick, onClose }) {
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="grabber" />
         <div className="row spread">
-          <h2>Mahina chuniye</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Band karo"><X size={18} /></button>
+          <h2>{t('pick_month')}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label={t('close')}><X size={18} /></button>
         </div>
         <div className="year-bar">
-          <button className="icon-btn" onClick={() => setYear(year - 1)} aria-label="Pichla saal"><ChevronLeft size={20} /></button>
+          <button className="icon-btn" onClick={() => setYear(year - 1)} aria-label={t('prev_year')}><ChevronLeft size={20} /></button>
           <b>{year}</b>
-          <button className="icon-btn" disabled={year >= thisYear} onClick={() => setYear(year + 1)} aria-label="Agla saal"><ChevronRight size={20} /></button>
+          <button className="icon-btn" disabled={year >= thisYear} onClick={() => setYear(year + 1)} aria-label={t('next_year')}><ChevronRight size={20} /></button>
         </div>
         <div className="month-grid">
-          {MONTHS.map((name, i) => {
+          {Array.from({ length: 12 }, (_, i) => {
             const mk = `${year}-${String(i + 1).padStart(2, '0')}`;
             return (
               <button
@@ -33,7 +35,7 @@ export default function MonthPicker({ value, onPick, onClose }) {
                 disabled={mk > current}
                 onClick={() => { onPick(mk); onClose(); }}
               >
-                {name}
+                {monthName(i)}
               </button>
             );
           })}

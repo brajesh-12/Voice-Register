@@ -1,5 +1,5 @@
-// Basic-mode parser: turns a Hinglish sentence into register operations
-// without any API key. Handles romanised text and Devanagari (Chrome's hi-IN
+// Basic-mode parser: turns a Hinglish, Hindi or English sentence into register
+// operations without any API key. Handles romanised text and Devanagari (Chrome's hi-IN
 // speech recognition returns Devanagari).
 
 import { addDays, todayKey } from './dates.js';
@@ -23,8 +23,8 @@ function transliterateWord(word) {
     const next = chars[i + 1];
     if (CONS[c]) {
       out += CONS[c];
-      if (next === '्') { i++; continue; }
-      if (next === '़') { i++; }
+      if (next === '़') i++; // nukta: ज़ फ़ read like ज फ
+      if (chars[i + 1] === '्') { i++; continue; }
       const after = chars[i + 1];
       if (MATRAS[after]) { out += MATRAS[after]; i++; }
       else out += 'a';
@@ -55,40 +55,42 @@ export function norm(token) {
 function tokenize(text) {
   return text
     .replace(/[₹]/g, ' ')
-    .split(/[\s,.;!?।]+/)
+    .split(/[\s,.;!?।\-]+/)
     .filter(Boolean)
+    .map((raw) => raw.replace(/['’]s$/i, '')) // "Ram's" → "Ram"
     .map((raw) => ({ raw, n: norm(raw) }));
 }
 
-/* ---------- keyword tests (on normalised tokens) ---------- */
+/* ---------- keyword tests (on normalised tokens) ----------
+   norm() turns w→v and sh→s, so English words appear here as "vho", "vik" (week), "hov". */
 const is = {
-  arrive: (t) => /^(aye|aya|ayi|ae|ai|aa|present|hazir)$/.test(t),
-  not: (t) => /^(nahi|nahin|nai|nhi|na)$/.test(t),
-  only: (t) => /^(sirf|sirph|bas|except|chod|chhod|chodke|chhodke|siva|sivay)$/.test(t),
-  all: (t) => /^(sab|sabi|sabhi|sare|all|everyone)$/.test(t),
+  arrive: (t) => /^(aye|aya|ayi|ae|ai|aa|present|hazir|came|come|vorked|vork)$/.test(t),
+  not: (t) => /^(nahi|nahin|nai|nhi|na|not|didnt|absent|off|missed)$/.test(t),
+  only: (t) => /^(sirf|sirph|bas|except|but|apart|chod|chhod|chodke|chhodke|siva|sivay)$/.test(t),
+  all: (t) => /^(sab|sabi|sabhi|sare|all|everyone|everybody)$/.test(t),
   half: (t) => /^(adha|adhe|adh|half)$/.test(t),
   advance: (t) => /(advan|edvan|edavan|udhar)/.test(t),
-  pay: (t) => /^(diye|diya|dia|de|payment|paid|bhugtan)$/.test(t),
-  hisaab: (t) => /^(hisab|hisaba|hisabh|statement)$/.test(t),
-  howMuch: (t) => /^(kitna|kitne|kitni|kitana|kitane)$/.test(t),
+  pay: (t) => /^(diye|diya|dia|de|die|payment|paid|gave|given|pay|bhugtan)$/.test(t),
+  hisaab: (t) => /^(hisab|hisaba|hisabh|statement|account|accounts)$/.test(t),
+  howMuch: (t) => /^(kitna|kitne|kitni|kitana|kitane|hov)$/.test(t),
   people: (t) => /^(log|logo|logon|people)$/.test(t),
-  week: (t) => /(hafte|hafta|hapte|week)/.test(t),
+  week: (t) => /(hafte|hafta|hapte)/.test(t) || /^(vik|viks|vikly)$/.test(t),
   month: (t) => /(mahine|mahina|month)/.test(t),
   yesterday: (t) => t === 'kal' || t === 'yesterday',
   today: (t) => /^(aj|today)$/.test(t),
   previous: (t) => /^(pichle|pichla|pichli|pichhle|pichhla|last|purane)$/.test(t),
-  overtime: (t) => /^(overtime|ovartime|ovartaim|ot|extra|ovaratm)$/.test(t),
+  overtime: (t) => /^(overtime|ovartime|ovartaim|ot|extra)$/.test(t) || /^ovarat/.test(t),
   hours: (t) => /^(ghante|ghanta|ghanton|gante|ganta|hour|hours|hr|hrs)$/.test(t),
-  when: (t) => /^(kab|when)$/.test(t),
-  who: (t) => /^(kaun|kon|kaon|who|kis|kiska|kiske|kiski|kisne|kisko|kiskakiska|kiskekiske|kiskokisko|kauncaun|kaunkaun|kiskiska)$/.test(t) || /^kis(ka|ke|ki|ne|ko)?kis/.test(t),
+  when: (t) => /^(kab|vhen)$/.test(t),
+  who: (t) => /^(kaun|kon|kaon|vho|vhose|vhom|kis|kiska|kiske|kiski|kisne|kisko|kiskakiska|kiskekiske|kiskokisko|kauncaun|kaunkaun|kiskiska)$/.test(t) || /^kis(ka|ke|ki|ne|ko)?kis/.test(t),
   most: (t) => /^(sabse|sabase|sabsa|most|zyada|jyada|jada)$/.test(t),
-  leave: (t) => /^(chuti|chutti|chhuti|chhutti|leave|naga)$/.test(t),
+  leave: (t) => /^(chuti|chutti|chhuti|chhutti|leave|leaves|holiday|naga)$/.test(t),
   days: (t) => /^(din|dino|dinon|days|day)$/.test(t),
-  wage: (t) => /(dihadi|dihari|dahadi|dahadi|mazduri|majduri|wage|rate)/.test(t),
-  due: (t) => /^(baki|bacha|baca|dena|due|banta|bakaya)$/.test(t),
-  money: (t) => /^(paise|paisa|pese|payment|pagar|salary|tankhva|bhugtan)$/.test(t),
+  wage: (t) => /(dihadi|dihari|dahadi|dahadi|mazduri|majduri|vage|rate)/.test(t),
+  due: (t) => /^(baki|bacha|baca|dena|due|banta|bakaya|ove|oved|pending)$/.test(t),
+  money: (t) => /^(paise|paisa|pese|payment|pagar|salary|tankhva|bhugtan|money|paid)$/.test(t),
   last: (t) => /^(akhri|akhiri|antim|last|latest)$/.test(t),
-  work: (t) => /^(kam|karte|karta|labour|mazdur|majdur|worker|workers)$/.test(t),
+  work: (t) => /^(kam|karte|karta|labour|mazdur|majdur|vorker|vorkers)$/.test(t),
   total: (t) => /^(total|kul|pura|sara|saara)$/.test(t),
   clauseEnd: (t) => /^(aye|aya|ayi|ae|liya|liye|lia|diye|diya|gaya|gaye|tha|the|hai|hain|do|karo|kiya|kiye|kia)$/.test(t),
 };
@@ -191,7 +193,7 @@ export function parse(text, project) {
     }
     if (cHas(is.advance) && amount && ids.length) {
       money.push({ type: 'advance', workerId: ids[0], amount, date });
-    } else if (cn.includes('ko') && cHas(is.pay) && amount && ids.length) {
+    } else if ((cn.includes('ko') || cHas((x) => /^(paid|gave|given|to)$/.test(x))) && cHas(is.pay) && amount && ids.length) {
       money.push({ type: 'payment', workerId: ids[0], amount, date });
     } else if (cHas(is.half)) {
       ids.forEach((id) => half.add(id));
@@ -215,7 +217,7 @@ export function parse(text, project) {
 
   if (!ops.length && !ambiguous.length) {
     const newWorkers = parseWorkerList(text, project.workers);
-    if (newWorkers.length && /(naya|nae|new|add|jodo|jod)/.test(ns.join(' '))) {
+    if (newWorkers.length && /(naya|nae|nev|add|jodo|jod)/.test(ns.join(' '))) {
       return { kind: 'ops', ops: newWorkers.map((w) => ({ type: 'add_worker', ...w })), ambiguous };
     }
     return { kind: 'unknown' };
@@ -225,7 +227,7 @@ export function parse(text, project) {
 
 // "Ramesh 700, Suresh 650, Mohan aur Pappu 600 roz" → [{name, wage}, ...]
 export function parseWorkerList(text, existing = []) {
-  const skip = /^(aur|and|roz|rupaye|rupay|rs|din|ka|ki|ke|har|naya|nae|new|labour|mazdur|aya|hai|add|karo|jodo|vale|per|day|daily)$/;
+  const skip = /^(aur|and|roz|roj|rupaye|rupay|rs|din|ka|ki|ke|har|naya|nae|nev|labour|lebar|mazdur|aya|hai|add|karo|jodo|vale|per|day|daily|vorker|vorkers|a|at|of|rupes|vage)$/;
   const out = [];
   let pending = [];
   for (const t of tokenize(text)) {
@@ -248,7 +250,7 @@ export function parseWorkerList(text, existing = []) {
    Works out WHAT is being asked; answers.js calculates the answer from the data. */
 function questionFrom({ has, ns, firstName, period, date, tokens }) {
   const asking = has(is.when) || has(is.who) || has(is.howMuch) || has(is.hisaab) || has(is.most)
-    || tokens.some((t) => /\?$/.test(t.raw)) || ns.some((t) => /^(batao|bata|bolo|dikhao)$/.test(t));
+    || tokens.some((t) => /\?$/.test(t.raw)) || ns.some((t) => /^(batao|bata|bolo|dikhao|sov|tell)$/.test(t));
   if (!asking) return null;
   const onDay = has(is.today) || has(is.yesterday);
   const worker = firstName;

@@ -24,7 +24,7 @@ export function config() {
 }
 
 /* ---------- speech to text ---------- */
-export async function transcribe(audio, mimeType, names = []) {
+export async function transcribe(audio, mimeType, names = [], lang = 'hinglish') {
   const { stt } = config();
   if (!stt) throw Object.assign(new Error('key_not_set'), { status: 400 });
 
@@ -32,8 +32,9 @@ export async function transcribe(audio, mimeType, names = []) {
   const form = new FormData();
   form.append('file', new Blob([audio], { type: mimeType }), `speech.${ext}`);
   form.append('model', 'saaras:v4');
-  form.append('mode', env('STT_MODE', 'translit')); // romanised Hinglish output
-  form.append('language_code', 'hi-IN');
+  // Hinglish → romanised text; Hindi → Devanagari; English → English
+  form.append('mode', env('STT_MODE', lang === 'hinglish' ? 'translit' : 'transcribe'));
+  form.append('language_code', lang === 'en' ? 'en-IN' : 'hi-IN');
   // worker names help the model spell them correctly
   if (names.length) form.append('keyterms', JSON.stringify(names.slice(0, 50)));
 

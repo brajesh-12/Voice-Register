@@ -28,7 +28,7 @@ app.get('/api/status', (_req, res) => {
 app.post('/api/transcribe', express.raw({ type: ['audio/*', 'video/webm', 'application/octet-stream'], limit: '10mb' }), async (req, res) => {
   try {
     const names = JSON.parse(decodeURIComponent(req.get('x-worker-names') || '%5B%5D'));
-    const text = await transcribe(req.body, req.get('content-type') || 'audio/webm', names);
+    const text = await transcribe(req.body, req.get('content-type') || 'audio/webm', names, req.get('x-lang') || 'hinglish');
     res.json({ text });
   } catch (e) {
     sendError(res, e);

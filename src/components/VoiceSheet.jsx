@@ -4,7 +4,8 @@ import { transcribeAudio, understandText } from '../lib/api.js';
 import { hisaabRows, otRate, rupees, shareText, whatsappLink } from '../lib/hisaab.js';
 import { answer } from '../lib/answers.js';
 import { periodRange, PERIOD_LABEL, prettyDate } from '../lib/dates.js';
-import { EXAMPLES } from '../lib/examples.js';
+import { examples } from '../lib/examples.js';
+import { hours, t as tr } from '../lib/i18n.js';
 import { CircleCheck, CircleX, Clock3, HandCoins, MessageCircle, Mic, Square, Timer, TriangleAlert, UserPlus, Wallet, X } from 'lucide-react';
 
 // The core voice flow: listen → understand → confirm (or answer).
@@ -48,9 +49,9 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
           try {
             const t = await transcribeAudio(blob, project);
             setText(t);
-            if (t) await understand(t); else setError('Awaaz sunai nahi di, dobara try karein.');
+            if (t) await understand(t); else setError(tr('vs_no_voice'));
           } catch {
-            setError('AI se jawab nahi aaya. Type karke try karein.');
+            setError(tr('vs_ai_failed'));
           } finally {
             setThinking(false);
           }
@@ -74,22 +75,22 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
     if (op.type === 'all_except') {
       const present = project.workers.length - op.absent.length - op.half.length;
       return [
-        [CircleCheck, 'green', `${present} log poore din present`],
-        ...op.absent.map((id) => [CircleX, 'red', `${name(id)} nahi aaya`]),
-        ...op.half.map((id) => [Clock3, 'amber', `${name(id)} aadha din`]),
+        [CircleCheck, 'green', tr('op_present_n', { n: present })],
+        ...op.absent.map((id) => [CircleX, 'red', tr('op_absent', { name: name(id) })]),
+        ...op.half.map((id) => [Clock3, 'amber', tr('op_half', { name: name(id) })]),
       ];
     }
     if (op.type === 'set') {
-      const map = { present: [CircleCheck, 'green', 'present'], absent: [CircleX, 'red', 'nahi aaya'], half: [Clock3, 'amber', 'aadha din'] };
-      const [Icon, tone, label] = map[op.status];
-      return [[Icon, tone, `${name(op.workerId)} ${label}`]];
+      const map = { present: [CircleCheck, 'green', 'op_present'], absent: [CircleX, 'red', 'op_absent'], half: [Clock3, 'amber', 'op_half'] };
+      const [Icon, tone, key] = map[op.status];
+      return [[Icon, tone, tr(key, { name: name(op.workerId) })]];
     }
-    if (op.type === 'advance') return [[Wallet, 'accent', `${name(op.workerId)} ko ${rupees(op.amount)} advance`]];
-    if (op.type === 'payment') return [[HandCoins, 'accent', `${name(op.workerId)} ko ${rupees(op.amount)} diye`]];
-    if (op.type === 'add_worker') return [[UserPlus, 'accent', `Naya labour: ${op.name}, ${rupees(op.wage)} roz`]];
+    if (op.type === 'advance') return [[Wallet, 'accent', tr('op_advance', { name: name(op.workerId), amt: rupees(op.amount) })]];
+    if (op.type === 'payment') return [[HandCoins, 'accent', tr('op_payment', { name: name(op.workerId), amt: rupees(op.amount) })]];
+    if (op.type === 'add_worker') return [[UserPlus, 'accent', tr('op_add_worker', { name: op.name, amt: rupees(op.wage) })]];
     if (op.type === 'overtime') {
       const w = project.workers.find((x) => x.id === op.workerId);
-      return [[Timer, 'accent', `${name(op.workerId)}: ${op.hours} ${op.hours === 1 ? 'ghanta' : 'ghante'} overtime (${rupees(op.hours * otRate(w))})`]];
+      return [[Timer, 'accent', tr('op_overtime', { name: name(op.workerId), h: hours(op.hours), amt: rupees(op.hours * otRate(w, project)) })]];
     }
     return [];
   }
@@ -97,13 +98,13 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
   const confirm = () => {
     onApply(result.ops);
     const money = result.ops.filter((o) => o.type === 'advance' || o.type === 'payment');
-    speak(money.length ? 'Save ho gaya. Paisa bhi likh diya.' : 'Haazri save ho gayi.');
+    speak(money.length ? tr('saved_money') : tr('saved'));
     onClose();
   };
 
   const q = result?.kind === 'query' ? result.query : null;
   const date = result?.ops?.[0]?.date;
-  const title = listening ? 'Sun raha hoon…' : thinking ? 'Samajh raha hoon…' : result?.kind === 'query' ? 'Jawab' : result?.kind === 'ops' ? 'Yeh samjha' : 'Boliye';
+  const title = listening ? tr('vs_listening') : thinking ? tr('vs_thinking') : result?.kind === 'query' ? tr('vs_answer') : result?.kind === 'ops' ? tr('vs_understood') : tr('vs_speak');
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -111,12 +112,12 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
         <div className="grabber" />
         <div className="row spread">
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="Band karo"><X size={18} /></button>
+          <button className="icon-btn" onClick={onClose} aria-label={tr('close')}><X size={18} /></button>
         </div>
 
         {listening && (
           <div className="transcript">
-            {text || <span className="muted">{useAiMic ? 'Boliye, phir mic dobara dabaiye…' : 'Boliye…'}</span>}
+            {text || <span className="muted">{useAiMic ? tr('vs_speak_then_tap') : tr('vs_speak_dots')}</span>}
           </div>
         )}
 
@@ -124,12 +125,12 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
           <div className="input-row">
             <input
               className="text-input"
-              placeholder="Boliye ya yahan type karein"
+              placeholder={tr('vs_type_ph')}
               value={text}
               onChange={(e) => { setText(e.target.value); setResult(null); }}
               onKeyDown={(e) => e.key === 'Enter' && understand(text)}
             />
-            <button className="btn btn-soft" style={{ minHeight: 48 }} onClick={() => understand(text)} disabled={!text.trim() || thinking}>Samjho</button>
+            <button className="btn btn-soft" style={{ minHeight: 48 }} onClick={() => understand(text)} disabled={!text.trim() || thinking}>{tr('vs_understand')}</button>
           </div>
         )}
 
@@ -140,33 +141,33 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
             <button
               className={`mic ${listening ? 'listening listening-ring' : ''}`}
               onClick={listening ? () => stopRef.current?.() : startListening}
-              aria-label={listening ? 'Rok do' : 'Bolna shuru karein'}
+              aria-label={listening ? tr('vs_stop') : tr('vs_start')}
             >
               {listening ? <Square size={24} fill="currentColor" /> : <Mic size={28} />}
             </button>
-            <span className="small muted">{listening ? 'Ho gaya? Dabaiye' : 'Dabaiye aur boliye'}</span>
+            <span className="small muted">{listening ? tr('vs_done_tap') : tr('vs_tap_speak')}</span>
           </div>
         )}
-        {!speechSupported && !useAiMic && !result && <p className="hint">Is browser mein mic nahi chalega. Chrome mein kholiye ya type kariye.</p>}
+        {!speechSupported && !useAiMic && !result && <p className="hint">{tr('vs_no_mic')}</p>}
         {error && <p className="warn"><TriangleAlert size={16} /> {error}</p>}
 
         {result?.kind === 'ops' && (
           <div className="card">
             <p className="small muted" style={{ marginBottom: 4 }}>
-              {date ? prettyDate(date) : ''} · save karne se pehle check karein{result.source === 'ai' ? ' · AI' : ''}
+              {date ? prettyDate(date) : ''} · {tr('vs_check')}{result.source === 'ai' ? ' · AI' : ''}
             </p>
             {result.ops.flatMap(opLine).map(([Icon, tone, line], i) => (
               <div className="op" key={i}><span className={`op-icon ${tone}`}><Icon size={18} /></span><span>{line}</span></div>
             ))}
             {result.ambiguous.map((a) => (
-              <p key={a.heard} className="warn"><TriangleAlert size={16} /> "{a.heard}": {a.options.map(name).join(' ya ')}? Naam saaf boliye.</p>
+              <p key={a.heard} className="warn"><TriangleAlert size={16} /> {tr('vs_ambiguous', { heard: a.heard, options: a.options.map(name).join(tr('vs_or')) })}</p>
             ))}
             {(result.unknownNames || []).map((n) => (
-              <p key={n} className="warn"><TriangleAlert size={16} /> "{n}" register mein nahi hai. Naya labour hai to boliye: "Naya labour {n} 600 roz"</p>
+              <p key={n} className="warn"><TriangleAlert size={16} /> {tr('vs_unknown_name', { name: n })}</p>
             ))}
             <div className="row" style={{ marginTop: 14 }}>
-              <button className="btn btn-soft" onClick={() => setResult(null)}>Badlo</button>
-              <button className="btn btn-primary btn-block" disabled={!result.ops.length} onClick={confirm}>Sahi hai, save karo</button>
+              <button className="btn btn-soft" onClick={() => setResult(null)}>{tr('change')}</button>
+              <button className="btn btn-primary btn-block" disabled={!result.ops.length} onClick={confirm}>{tr('vs_confirm')}</button>
             </div>
           </div>
         )}
@@ -188,12 +189,12 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
                   href={whatsappLink(shareText(project, hisaabRows(project, { ...periodRange(period), workerId: q.workerId }), PERIOD_LABEL[period]))}
                   target="_blank" rel="noreferrer"
                 >
-                  <MessageCircle size={18} /> WhatsApp pe bhejo
+                  <MessageCircle size={18} /> {tr('whatsapp')}
                 </a>
               )}
               {(a.share || q.period) && (
                 <button className="btn btn-soft btn-block" onClick={() => { onOpenHisaab({ workerId: q.workerId, period }); onClose(); }}>
-                  Poora hisaab dekho
+                  {tr('vs_full')}
                 </button>
               )}
             </div>
@@ -201,14 +202,14 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
         })()}
 
         {result?.kind === 'unknown' && (
-          <p className="warn"><TriangleAlert size={16} /> Samajh nahi aaya. Aise boliye:</p>
+          <p className="warn"><TriangleAlert size={16} /> {tr('vs_not_understood')}</p>
         )}
 
         {(!result || result.kind === 'unknown') && !listening && !thinking && (
           <div style={{ display: 'grid', gap: 8 }}>
-            {!result && <span className="label">Aise bol sakte hain</span>}
+            {!result && <span className="label">{tr('vs_you_can_say')}</span>}
             <div className="examples">
-              {EXAMPLES.slice(0, 5).map((ex) => (
+              {examples().filter((ex, i) => [0, 3, 4, 6, 8].includes(i)).map((ex) => (
                 <button key={ex.text} className="example" onClick={() => { setText(ex.text); understand(ex.text); }}>
                   {ex.text}
                 </button>

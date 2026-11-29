@@ -19,7 +19,7 @@ Allowed ops:
 - {"type":"advance","date":"YYYY-MM-DD","workerId":"id","amount":number}   // advance / udhaar taken
 - {"type":"payment","date":"YYYY-MM-DD","workerId":"id","amount":number}   // wages paid ("ko 3000 de diye")
 - {"type":"add_worker","name":"Name","wage":number}                       // new labour with daily wage
-- {"type":"overtime","date":"YYYY-MM-DD","workerId":"id","hours":number}  // extra hours worked ("2 ghante overtime")
+- {"type":"overtime","date":"YYYY-MM-DD","workerId":"id","hours":number}  // extra hours after a FULL day ("2 ghante overtime"); never with half day
 One sentence can produce several ops. "aadha din" = half. "kal" = yesterday. Default date is TODAY.
 A correction like "galti se present laga, X nahi aaya tha" is a "set" with the corrected status.
 

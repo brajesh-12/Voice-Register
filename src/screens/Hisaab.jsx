@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { MessageCircle, Search, X } from 'lucide-react';
 import { hisaabRows, rupees, shareText, totals, whatsappLink } from '../lib/hisaab.js';
 import { monthLabel, monthRange, periodRange, PERIOD_LABEL } from '../lib/dates.js';
+import { t } from '../lib/i18n.js';
 
 const SORTS = [
-  ['naam', 'Naam (A–Z)'],
-  ['diya', 'Advance diya'],
-  ['baaki', 'Baaki'],
-  ['kamaya', 'Kamaya'],
+  ['naam', 'sort_name'],
+  ['diya', 'sort_paid'],
+  ['baaki', 'sort_due'],
+  ['kamaya', 'sort_earned'],
 ];
 
 const sorters = {
@@ -46,7 +47,7 @@ export default function Hisaab({ project, filter, setFilter, month }) {
   const rows = hisaabRows(project, range)
     .filter((r) => matches(r.worker.name))
     .sort(sorters[sort]);
-  const t = totals(rows);
+  const sum = totals(rows);
 
   // "Shuru se ab tak" (all time) only makes sense for one person's full account.
   const onePerson = q && rows.length === 1;
@@ -55,14 +56,14 @@ export default function Hisaab({ project, filter, setFilter, month }) {
     if (filter.period === 'all' && !onePerson && !filter.workerId) setFilter({ ...filter, period: 'month' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onePerson, filter.period, filter.workerId]);
-  const periods = [['week', 'Is hafte'], ['month', 'Mahina'], ...(onePerson ? [['all', `${rows[0].worker.name}: shuru se ab tak`]] : [])];
+  const periods = [['week', t('p_week')], ['month', t('p_month')], ...(onePerson ? [['all', t('all_for', { name: rows[0].worker.name })]] : [])];
 
   return (
     <>
       <label className="search">
         <Search size={20} />
-        <input placeholder="Search by name" value={query} onChange={(e) => setQuery(e.target.value)} />
-        {query && <button aria-label="Search saaf karo" onClick={() => setQuery('')}><X size={16} /></button>}
+        <input placeholder={t('search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+        {query && <button aria-label={t('clear_search')} onClick={() => setQuery('')}><X size={16} /></button>}
       </label>
 
       <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -74,17 +75,17 @@ export default function Hisaab({ project, filter, setFilter, month }) {
       </div>
 
       <div className="stats">
-        <div className="stat good"><b>{rupees(t.earned)}</b><span>Kamaya</span></div>
-        <div className="stat"><b>{rupees(t.advance + t.paid)}</b><span>Diya</span></div>
-        <div className="stat bad"><b>{rupees(t.due)}</b><span>Baaki</span></div>
+        <div className="stat good"><b>{rupees(sum.earned)}</b><span>{t('earned')}</span></div>
+        <div className="stat"><b>{rupees(sum.advance + sum.paid)}</b><span>{t('paid')}</span></div>
+        <div className="stat bad"><b>{rupees(sum.due)}</b><span>{t('due')}</span></div>
       </div>
 
       <div className="row spread">
-        <p className="small muted">{filter.period === 'month' ? '' : `${label} · `}{rows.length} log</p>
+        <p className="small muted">{filter.period === 'month' ? '' : `${label} · `}{t('people_n', { n: rows.length })}</p>
         <label className="sort">
-          <span className="small muted">Sort:</span>
-          <select className="select" value={sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort karo">
-            {SORTS.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
+          <span className="small muted">{t('sort')}</span>
+          <select className="select" value={sort} onChange={(e) => setSort(e.target.value)} aria-label={t('sort')}>
+            {SORTS.map(([key, text]) => <option key={key} value={key}>{t(text)}</option>)}
           </select>
         </label>
       </div>
@@ -92,7 +93,7 @@ export default function Hisaab({ project, filter, setFilter, month }) {
       <div className="list" style={{ padding: '2px 6px' }}>
         <table className="table">
           <thead>
-            <tr><th>Naam</th><th className="num">Din</th><th className="num">Kamaya</th><th className="num">Diya</th><th className="num">Baaki</th></tr>
+            <tr><th>{t('col_name')}</th><th className="num">{t('col_days')}</th><th className="num">{t('earned')}</th><th className="num">{t('paid')}</th><th className="num">{t('due')}</th></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
@@ -106,11 +107,11 @@ export default function Hisaab({ project, filter, setFilter, month }) {
             ))}
           </tbody>
         </table>
-        {!rows.length && <p className="muted small" style={{ textAlign: 'center', padding: 24 }}>Koi nahi mila.</p>}
+        {!rows.length && <p className="muted small" style={{ textAlign: 'center', padding: 24 }}>{t('nobody')}</p>}
       </div>
 
       <a className={`btn btn-primary btn-block ${rows.length ? '' : 'disabled'}`} href={whatsappLink(shareText(project, rows, label))} target="_blank" rel="noreferrer">
-        <MessageCircle size={18} /> WhatsApp pe bhejo
+        <MessageCircle size={18} /> {t('whatsapp')}
       </a>
     </>
   );

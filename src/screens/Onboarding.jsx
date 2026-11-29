@@ -1,10 +1,42 @@
 import { useState } from 'react';
-import { ArrowLeft, BookOpen, HardHat, IndianRupee, Mic, MessageCircle, Package, Play, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, HardHat, Languages, IndianRupee, Mic, MessageCircle, Package, Play, ShoppingCart, Sparkles, X } from 'lucide-react';
 import MicButton from '../components/MicButton.jsx';
 import WorkerAdder from '../components/WorkerAdder.jsx';
 import { Avatar, RegisterIllustration } from '../components/Art.jsx';
 import { rupees } from '../lib/hisaab.js';
-import { TUTORIAL } from '../lib/examples.js';
+import { tutorial } from '../lib/examples.js';
+import { COMING_SOON, LANGUAGES, t } from '../lib/i18n.js';
+
+/* ---------- 0. Language ---------- */
+// First screen. Each option is written in its own language so anyone can find theirs.
+export function LanguagePicker({ value, onPick, onBack }) {
+  const [lang, setLang] = useState(value || 'hinglish');
+  return (
+    <div className="screen">
+      {onBack && <button className="back" onClick={onBack}><ArrowLeft size={18} /> {t('back')}</button>}
+      <span className="step-icon"><Languages size={26} /></span>
+      <div style={{ display: 'grid', gap: 6 }}>
+        <h1>Choose your language</h1>
+        <p className="muted">अपनी भाषा चुनिए · Apni bhasha chuniye</p>
+      </div>
+      <div className="langs" role="radiogroup">
+        {LANGUAGES.map((l) => (
+          <button key={l.id} role="radio" aria-checked={lang === l.id} className={`lang ${lang === l.id ? 'on' : ''}`} onClick={() => setLang(l.id)}>
+            <span><b>{l.name}</b><span className="small muted">{l.sample}</span></span>
+            <span className="lang-check">{lang === l.id && <Check size={16} />}</span>
+          </button>
+        ))}
+      </div>
+      <p className="label">{value ? t('coming_soon') : 'Coming soon · जल्द आ रहा है'}</p>
+      <div className="soon-langs">
+        {COMING_SOON.map((n) => <span key={n} className="pill">{n}</span>)}
+      </div>
+      <button className="btn btn-primary btn-block sticky-cta" style={{ marginTop: 'auto' }} onClick={() => onPick(lang)}>
+        {LANGUAGES.find((l) => l.id === lang).cta}
+      </button>
+    </div>
+  );
+}
 
 /* ---------- 1. Empty home ---------- */
 export function EmptyHome({ onCreate, onSample }) {
@@ -12,12 +44,12 @@ export function EmptyHome({ onCreate, onSample }) {
     <div className="screen center" style={{ gap: 20 }}>
       <RegisterIllustration />
       <div style={{ display: 'grid', gap: 8 }}>
-        <h1>Register ab bolkar bharein</h1>
-        <p className="muted">Haazri, advance aur hisaab — bina likhe, bina type kiye. Bas boliye.</p>
+        <h1>{t('empty_title')}</h1>
+        <p className="muted">{t('empty_sub')}</p>
       </div>
       <div style={{ display: 'grid', gap: 6, width: '100%' }}>
-        <button className="btn btn-primary btn-block" onClick={onCreate}>Naya register banao</button>
-        <button className="btn btn-ghost" onClick={onSample}>Sample register dekho</button>
+        <button className="btn btn-primary btn-block" onClick={onCreate}>{t('create_register')}</button>
+        <button className="btn btn-ghost" onClick={onSample}>{t('see_sample')}</button>
       </div>
     </div>
   );
@@ -25,27 +57,27 @@ export function EmptyHome({ onCreate, onSample }) {
 
 /* ---------- 2. Register type ---------- */
 const TYPES = [
-  { id: 'labour', Icon: HardHat, title: 'Labour haazri', desc: 'Haazri, dihadi, advance, hisaab' },
-  { id: 'stock', Icon: ShoppingCart, title: 'Dukaan ka stock', desc: 'Maal aaya, maal gaya', soon: true },
-  { id: 'fees', Icon: BookOpen, title: 'Tuition fees', desc: 'Kisne di, kiski baaki', soon: true },
-  { id: 'orders', Icon: Package, title: 'Orders', desc: 'WhatsApp orders, delivery', soon: true },
+  { id: 'labour', Icon: HardHat },
+  { id: 'stock', Icon: ShoppingCart, soon: true },
+  { id: 'fees', Icon: BookOpen, soon: true },
+  { id: 'orders', Icon: Package, soon: true },
 ];
 
 export function TypePicker({ onPick, onBack }) {
   return (
     <div className="screen">
-      <button className="back" onClick={onBack}><ArrowLeft size={18} /> Wapas</button>
+      <button className="back" onClick={onBack}><ArrowLeft size={18} /> {t('back')}</button>
       <div style={{ display: 'grid', gap: 6 }}>
-        <h1>Kaunsa register banana hai?</h1>
-        <p className="muted">Abhi labour haazri taiyaar hai. Baaki jald aa rahe hain.</p>
+        <h1>{t('type_title')}</h1>
+        <p className="muted">{t('type_sub')}</p>
       </div>
       <div className="types">
-        {TYPES.map(({ id, Icon, title, desc, soon }) => (
+        {TYPES.map(({ id, Icon, soon }) => (
           <button key={id} className={`type ${soon ? 'soon' : ''}`} onClick={() => !soon && onPick(id)} disabled={soon}>
             <span className="type-icon"><Icon size={22} /></span>
-            <b>{title}</b>
-            <span className="small muted">{desc}</span>
-            {soon && <span className="pill">Jald aa raha hai</span>}
+            <b>{t(`type_${id}`)}</b>
+            <span className="small muted">{t(`type_${id}_d`)}</span>
+            {soon && <span className="pill">{t('coming_soon')}</span>}
           </button>
         ))}
       </div>
@@ -54,7 +86,7 @@ export function TypePicker({ onPick, onBack }) {
 }
 
 /* ---------- 3. Setup: site name + workers (type one by one, or speak a list) ---------- */
-const titleCase = (t) => t.trim().replace(/\s+/g, ' ').replace(/(^|\s)\S/g, (c) => c.toUpperCase());
+const titleCase = (s) => s.trim().replace(/\s+/g, ' ').replace(/(^|\s)\S/g, (c) => c.toUpperCase());
 
 export function Setup({ status, onDone, onBack }) {
   const [site, setSite] = useState('');
@@ -62,19 +94,19 @@ export function Setup({ status, onDone, onBack }) {
 
   return (
     <div className="screen">
-      <button className="back" onClick={onBack}><ArrowLeft size={18} /> Wapas</button>
-      <h1>Labour haazri register</h1>
+      <button className="back" onClick={onBack}><ArrowLeft size={18} /> {t('back')}</button>
+      <h1>{t('setup_title')}</h1>
 
       <div style={{ display: 'grid', gap: 8 }}>
-        <span className="label">Site ka naam</span>
+        <span className="label">{t('site_name')}</span>
         <div className="input-row">
-          <input className="text-input" placeholder="jaise: Sector 21 site" value={site} onChange={(e) => setSite(e.target.value)} />
-          <MicButton status={status} label="Site ka naam boliye" onPartial={setSite} onText={(t) => setSite(titleCase(t))} />
+          <input className="text-input" placeholder={t('site_placeholder')} value={site} onChange={(e) => setSite(e.target.value)} />
+          <MicButton status={status} label={t('say_site')} onPartial={setSite} onText={(txt) => setSite(titleCase(txt))} />
         </div>
       </div>
 
       <div style={{ display: 'grid', gap: 10 }}>
-        <span className="label">Labour aur roz ki dihadi</span>
+        <span className="label">{t('labour_wage')}</span>
         <WorkerAdder existing={workers} status={status} onAdd={(list) => setWorkers((cur) => [...cur, ...list])} />
       </div>
 
@@ -83,8 +115,8 @@ export function Setup({ status, onDone, onBack }) {
           {workers.map((w) => (
             <div className="worker" key={w.name}>
               <Avatar name={w.name} />
-              <span className="name"><b>{w.name}</b><span>{rupees(w.wage)} / din</span></span>
-              <button className="icon-btn" style={{ width: 34, height: 34 }} aria-label={`${w.name} hatao`}
+              <span className="name"><b>{w.name}</b><span>{t('per_day', { amt: rupees(w.wage) })}</span></span>
+              <button className="icon-btn" style={{ width: 34, height: 34 }} aria-label={t('remove_x', { name: w.name })}
                 onClick={() => setWorkers(workers.filter((x) => x.name !== w.name))}>
                 <X size={16} />
               </button>
@@ -94,7 +126,7 @@ export function Setup({ status, onDone, onBack }) {
       )}
 
       <button className="btn btn-primary btn-block sticky-cta" style={{ marginTop: 'auto' }} disabled={!site.trim() || !workers.length} onClick={() => onDone(site.trim(), workers)}>
-        Register banao{workers.length ? ` · ${workers.length} log` : ''}
+        {t('create_btn')}{workers.length ? ` · ${t('people_n', { n: workers.length })}` : ''}
       </button>
     </div>
   );
@@ -105,8 +137,9 @@ const STEP_ICONS = [Mic, IndianRupee, MessageCircle];
 
 export function Tutorial({ onTry, onSkip }) {
   const [step, setStep] = useState(0);
-  const card = TUTORIAL[step];
-  const last = step === TUTORIAL.length - 1;
+  const cards = tutorial();
+  const card = cards[step];
+  const last = step === cards.length - 1;
   const Icon = STEP_ICONS[step];
   return (
     <div className="overlay">
@@ -114,18 +147,18 @@ export function Tutorial({ onTry, onSkip }) {
         <div className="grabber" />
         <div className="row spread">
           <span className="step-icon"><Icon size={26} /></span>
-          <div className="dots">{TUTORIAL.map((_, i) => <span key={i} className={`dot ${i === step ? 'on' : ''}`} />)}</div>
+          <div className="dots">{cards.map((_, i) => <span key={i} className={`dot ${i === step ? 'on' : ''}`} />)}</div>
         </div>
         <div style={{ display: 'grid', gap: 6 }}>
           <h2>{card.title}</h2>
           <p className="muted">{card.body}</p>
         </div>
         <p className="say">"{card.say}"</p>
-        <button className="btn btn-soft btn-block" onClick={() => onTry(card.say)}><Play size={16} /> Try karke dekho</button>
+        <button className="btn btn-soft btn-block" onClick={() => onTry(card.say)}><Play size={16} /> {t('try_it')}</button>
         <div className="row spread">
-          <button className="btn btn-ghost" onClick={onSkip}>Skip</button>
+          <button className="btn btn-ghost" onClick={onSkip}>{t('skip')}</button>
           <button className="btn btn-primary" onClick={() => (last ? onSkip() : setStep(step + 1))}>
-            {last ? <><Sparkles size={16} /> Shuru karein</> : 'Aage'}
+            {last ? <><Sparkles size={16} /> {t('start')}</> : t('next')}
           </button>
         </div>
       </div>

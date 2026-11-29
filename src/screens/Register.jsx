@@ -1,23 +1,24 @@
 import { useEffect, useState } from 'react';
-import { Filter, Lightbulb, Mic, Minus, Plus, Search, Timer, X } from 'lucide-react';
+import { Filter, Lightbulb, Mic, Minus, Plus, Search, Timer, Wallet, X } from 'lucide-react';
 import { Avatar } from '../components/Art.jsx';
-import { dayStatus, otRate, overtimeHours, summaryForDay, rupees } from '../lib/hisaab.js';
+import { autoOtRate, dayStatus, HOURS_PER_DAY, otRate, otRateSource, overtimeHours, summaryForDay, rupees } from '../lib/hisaab.js';
 import { prettyDate, todayKey } from '../lib/dates.js';
-import { EXAMPLES } from '../lib/examples.js';
+import { examples } from '../lib/examples.js';
+import { hours as hoursText, t } from '../lib/i18n.js';
 
 const NEXT = { null: 'present', present: 'absent', absent: 'half', half: 'present' };
-const LABEL = { present: 'Present', absent: 'Nahi aaya', half: 'Aadha din' };
+const LABEL = { present: 'st_present', absent: 'st_absent', half: 'st_half' };
 const FILTERS = [
-  ['all', 'Sab'],
-  ['present', 'Present'],
-  ['absent', 'Nahi aaye'],
-  ['half', 'Aadha din'],
-  ['none', 'Baaki'],
+  ['all', 'f_all'],
+  ['present', 'st_present'],
+  ['absent', 'f_absent'],
+  ['half', 'st_half'],
+  ['none', 'f_pending'],
 ];
 
 // The day's register: summary, search + filter, worker rows (tap a chip to change).
 // The date itself is picked in the blue header (App.jsx).
-export default function Register({ project, date, onSetStatus, onSetDay }) {
+export default function Register({ project, date, onSetStatus, onSetDay, onSetOtRate, onRemoveAdvance }) {
   const [editing, setEditing] = useState(null); // worker whose day is being edited
   const [hint, setHint] = useState(0);
   const [query, setQuery] = useState('');
@@ -27,8 +28,8 @@ export default function Register({ project, date, onSetStatus, onSetDay }) {
   const marked = s.present + s.half + s.absent;
 
   useEffect(() => {
-    const t = setInterval(() => setHint((h) => (h + 1) % EXAMPLES.length), 4000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setHint((h) => h + 1), 4000);
+    return () => clearInterval(timer);
   }, []);
 
   const advanceFor = (workerId) =>
@@ -46,17 +47,17 @@ export default function Register({ project, date, onSetStatus, onSetDay }) {
   return (
     <>
       <div className="summary">
-        <div><b>{s.present + s.half}/{s.total}</b><span>Present</span></div>
-        <div><b className={s.absent ? 'bad' : ''}>{String(s.absent).padStart(2, '0')}</b><span>Absent</span></div>
-        <div><b>{rupees(s.advances)}</b><span>Advance</span></div>
+        <div><b>{s.present + s.half}/{s.total}</b><span>{t('stat_present')}</span></div>
+        <div><b className={s.absent ? 'bad' : ''}>{String(s.absent).padStart(2, '0')}</b><span>{t('stat_absent')}</span></div>
+        <div><b>{rupees(s.advances)}</b><span>{t('stat_advance')}</span></div>
       </div>
 
       {marked === 0 && (
         <div className="callout">
           <Mic size={20} style={{ marginTop: 2 }} />
           <div>
-            <b>{date === todayKey() ? 'Aaj ki haazri abhi baaki hai' : 'Is din ki haazri nahi lagi'}</b>
-            <span className="small">Mic dabaiye aur boliye: "Aaj sab aaye, sirf … nahi aaye"</span>
+            <b>{date === todayKey() ? t('pending_today') : t('pending_day')}</b>
+            <span className="small">{t('pending_hint')}</span>
           </div>
         </div>
       )}
@@ -64,19 +65,19 @@ export default function Register({ project, date, onSetStatus, onSetDay }) {
       <div className="row" style={{ gap: 12 }}>
         <label className="search">
           <Search size={20} />
-          <input placeholder="Search by name" value={query} onChange={(e) => setQuery(e.target.value)} />
-          {query && <button aria-label="Search saaf karo" onClick={() => setQuery('')}><X size={16} /></button>}
+          <input placeholder={t('search')} value={query} onChange={(e) => setQuery(e.target.value)} />
+          {query && <button aria-label={t('clear_search')} onClick={() => setQuery('')}><X size={16} /></button>}
         </label>
         <button className={`filter-btn ${showFilter || show !== 'all' ? 'on' : ''}`} onClick={() => setShowFilter(!showFilter)} aria-expanded={showFilter}>
           <Filter size={20} />
-          <span>Filter</span>
+          <span>{t('filter')}</span>
         </button>
       </div>
 
       {showFilter && (
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
           {FILTERS.map(([key, label]) => (
-            <button key={key} className={`chip filter ${show === key ? 'active' : ''}`} onClick={() => setShow(key)}>{label}</button>
+            <button key={key} className={`chip filter ${show === key ? 'active' : ''}`} onClick={() => setShow(key)}>{t(label)}</button>
           ))}
         </div>
       )}
@@ -88,36 +89,40 @@ export default function Register({ project, date, onSetStatus, onSetDay }) {
           const ot = overtimeHours(project, date, w.id);
           return (
             <div className="person" key={w.id}>
-              <button className="person-main" onClick={() => setEditing(w)} aria-label={`${w.name}: haazri aur overtime`}>
+              <button className="person-main" onClick={() => setEditing(w)} aria-label={t('edit_day', { name: w.name })}>
                 <Avatar name={w.name} />
                 <span className="name">
                   <b>{w.name}</b>
                   <span>
-                    {rupees(w.wage)}/din{adv ? ` · advance ${rupees(adv)}` : ''}
+                    {t('wage_line', { amt: rupees(w.wage) })}{adv ? ` · ${t('adv_inline', { amt: rupees(adv) })}` : ''}
                     {ot > 0 && <span className="ot-tag"><Timer size={12} /> {ot}h OT</span>}
                   </span>
                 </span>
               </button>
               <button className={`chip ${st || ''}`} onClick={() => onSetStatus(date, w.id, NEXT[st])}>
-                {st ? LABEL[st] : 'Mark karo'}
+                {st ? t(LABEL[st]) : t('mark')}
               </button>
             </div>
           );
         })}
-        {!rows.length && <p className="muted small" style={{ textAlign: 'center', padding: 24 }}>Koi nahi mila.</p>}
+        {!rows.length && <p className="muted small" style={{ textAlign: 'center', padding: 24 }}>{t('nobody')}</p>}
       </div>
 
       <p className="hint row" style={{ justifyContent: 'center', gap: 6 }}>
-        <Lightbulb size={14} /> Boliye: <b>"{EXAMPLES[hint].text}"</b>
+        <Lightbulb size={14} /> {t('say_hint')} <b>"{examples()[hint % examples().length].text}"</b>
       </p>
 
       {editing && (
         <DaySheet
-          worker={editing}
+          project={project}
+          worker={project.workers.find((w) => w.id === editing.id) || editing}
+          onSetRate={onSetOtRate}
+          advances={project.advances.filter((a) => a.workerId === editing.id && a.date === date)}
+          onRemoveAdvance={onRemoveAdvance}
           date={date}
           status={dayStatus(project, date, editing.id)}
           hours={overtimeHours(project, date, editing.id)}
-          onSave={(status, hours) => { onSetDay(date, editing.id, status, hours); setEditing(null); }}
+          onSave={(status, hours, advance) => { onSetDay(date, editing.id, status, hours, advance); setEditing(null); }}
           onClose={() => setEditing(null)}
         />
       )}
@@ -125,12 +130,26 @@ export default function Register({ project, date, onSetStatus, onSetDay }) {
   );
 }
 
-// One person's day: status + overtime hours, with the overtime pay shown live.
-function DaySheet({ worker, date, status, hours, onSave, onClose }) {
+// One person's day: status + overtime hours (full days only), with the pay shown live,
+// and the overtime rate, which can be changed for this person or the whole site.
+function DaySheet({ project, worker, date, status, hours, advances, onSave, onSetRate, onRemoveAdvance, onClose }) {
+  const [advance, setAdvance] = useState('');
   const [st, setSt] = useState(status || 'present');
-  const [h, setH] = useState(hours);
-  const rate = otRate(worker);
+  const [h, setH] = useState(status === 'present' || !status ? hours : 0);
+  const [editRate, setEditRate] = useState(false);
+  const [rateText, setRateText] = useState('');
+  const rate = otRate(worker, project);
+  const source = otRateSource(worker, project);
+  const canOt = st === 'present';
   const step = (d) => setH((x) => Math.max(0, Math.min(16, x + d)));
+  const pick = (key) => { setSt(key); if (key !== 'present') setH(0); };
+  const saveRate = (scope) => { onSetRate(scope, worker.id, Number(rateText)); setEditRate(false); setRateText(''); };
+
+  const sourceText = {
+    worker: t('src_worker', { name: worker.name }),
+    site: t('src_site'),
+    auto: t('src_auto', { n: HOURS_PER_DAY }),
+  }[source];
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -139,29 +158,81 @@ function DaySheet({ worker, date, status, hours, onSave, onClose }) {
         <div className="row spread">
           <div className="row">
             <Avatar name={worker.name} />
-            <div><h2>{worker.name}</h2><p className="small muted">{prettyDate(date)} · {rupees(worker.wage)}/din</p></div>
+            <div><h2>{worker.name}</h2><p className="small muted">{prettyDate(date)} · {t('wage_line', { amt: rupees(worker.wage) })}</p></div>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Band karo"><X size={18} /></button>
+          <button className="icon-btn" onClick={onClose} aria-label={t('close')}><X size={18} /></button>
         </div>
 
-        <span className="label">Haazri</span>
+        <span className="label">{t('attendance')}</span>
         <div className="segmented">
-          {[['present', 'Present'], ['half', 'Aadha din'], ['absent', 'Nahi aaya']].map(([key, text]) => (
-            <button key={key} className={st === key ? `on ${key}` : ''} onClick={() => { setSt(key); if (key === 'absent') setH(0); }}>{text}</button>
+          {['present', 'half', 'absent'].map((key) => (
+            <button key={key} className={st === key ? `on ${key}` : ''} onClick={() => pick(key)}>{t(LABEL[key])}</button>
           ))}
         </div>
 
-        <span className="label">Overtime</span>
-        <div className={`stepper ${st === 'absent' ? 'off' : ''}`}>
-          <button onClick={() => step(-1)} disabled={st === 'absent' || h <= 0} aria-label="Ek ghanta kam"><Minus size={20} /></button>
+        <span className="label">{t('overtime')}</span>
+        <div className={`stepper ${canOt ? '' : 'off'}`}>
+          <button onClick={() => step(-1)} disabled={!canOt || h <= 0} aria-label={t('ot_less')}><Minus size={20} /></button>
           <div>
-            <b>{h} {h === 1 ? 'ghanta' : 'ghante'}</b>
-            <span className="small muted">{h > 0 ? `${h} × ${rupees(rate)} = ${rupees(h * rate)}` : `${rupees(rate)} per ghanta`}</span>
+            <b>{hoursText(h)}</b>
+            <span className="small muted">
+              {!canOt ? t('ot_full_only') : h > 0 ? `${h} × ${rupees(rate)} = ${rupees(h * rate)}` : t('ot_add')}
+            </span>
           </div>
-          <button onClick={() => step(1)} disabled={st === 'absent'} aria-label="Ek ghanta zyada"><Plus size={20} /></button>
+          <button onClick={() => step(1)} disabled={!canOt} aria-label={t('ot_more')}><Plus size={20} /></button>
         </div>
 
-        <button className="btn btn-primary btn-block" onClick={() => onSave(st, h)}>Save karo</button>
+        {!editRate ? (
+          <div className="rate-row">
+            <span><b>{t('per_hour', { amt: rupees(rate) })}</b> <span className="muted">· {sourceText}</span></span>
+            <button className="btn-ghost btn" onClick={() => { setRateText(String(rate)); setEditRate(true); }}>{t('change')}</button>
+          </div>
+        ) : (
+          <div className="rate-edit">
+            <label className="small muted" htmlFor="ot-rate">{t('ot_rate_label')}</label>
+            <input id="ot-rate" className="text-input" inputMode="numeric" value={rateText} autoFocus
+              onChange={(e) => setRateText(e.target.value.replace(/[^\d]/g, ''))} />
+            <div className="row" style={{ gap: 8 }}>
+              <button className="btn btn-soft" style={{ flex: 1 }} disabled={!Number(rateText)} onClick={() => saveRate('worker')}>{t('only_x', { name: worker.name })}</button>
+              <button className="btn btn-soft" style={{ flex: 1 }} disabled={!Number(rateText)} onClick={() => saveRate('site')}>{t('whole_site')}</button>
+            </div>
+            <div className="row spread">
+              <button className="btn btn-ghost" onClick={() => { onSetRate(source === 'site' ? 'site' : 'worker', worker.id, null); setEditRate(false); }} disabled={source === 'auto'}>
+                {t('back_auto', { amt: rupees(autoOtRate(worker)) })}
+              </button>
+              <button className="btn btn-ghost" onClick={() => setEditRate(false)}>{t('cancel')}</button>
+            </div>
+          </div>
+        )}
+
+        <span className="label">{t('advance')}</span>
+        {advances.length > 0 && (
+          <div className="given">
+            {advances.map((a) => (
+              <div className="given-row" key={a.id}>
+                <Wallet size={16} />
+                <span>{t('adv_given', { amt: rupees(a.amount) })}</span>
+                <button className="icon-btn" style={{ width: 30, height: 30 }} onClick={() => onRemoveAdvance(a.id)} aria-label={t('adv_remove', { amt: rupees(a.amount) })}>
+                  <X size={14} />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <label className="amount">
+          <span>₹</span>
+          <input
+            inputMode="numeric"
+            placeholder={advances.length ? t('adv_more') : t('adv_amount')}
+            value={advance}
+            onChange={(e) => setAdvance(e.target.value.replace(/[^\d]/g, '').slice(0, 7))}
+            aria-label={t('adv_label')}
+          />
+        </label>
+
+        <button className="btn btn-primary btn-block" onClick={() => onSave(st, canOt ? h : 0, Number(advance) || 0)}>
+          {Number(advance) ? t('save_adv', { amt: rupees(Number(advance)) }) : t('save')}
+        </button>
       </div>
     </div>
   );

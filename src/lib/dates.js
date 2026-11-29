@@ -1,4 +1,5 @@
 // Small date helpers. All dates are stored as local "YYYY-MM-DD" strings.
+import { locale, t } from './i18n.js';
 
 export function toKey(d) {
   const y = d.getFullYear();
@@ -45,23 +46,18 @@ export function periodRange(period, today = todayKey()) {
   return { from: '0000-01-01', to: today };
 }
 
-export const PERIOD_LABEL = {
-  week: 'Is hafte',
-  month: 'Is mahine',
-  last_week: 'Pichle hafte',
-  last_month: 'Pichle mahine',
-  all: 'Shuru se',
-};
+// PERIOD_LABEL.week → "This week" / "Is hafte" / "इस हफ़्ते" in the current language
+export const PERIOD_LABEL = new Proxy({}, { get: (_, p) => t('per_' + String(p)) });
 
 // "4 Nov"
 export function shortDate(key) {
   const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return new Date(y, m - 1, d).toLocaleDateString(locale(), { day: 'numeric', month: 'short' });
 }
 
 export function prettyDate(key) {
   const [y, m, d] = key.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString('en-IN', {
+  return new Date(y, m - 1, d).toLocaleDateString(locale(), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -89,5 +85,5 @@ export function monthRange(mk, today = todayKey()) {
 
 export function monthLabel(mk) {
   const [y, m] = mk.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  return new Date(y, m - 1, 1).toLocaleDateString(locale(), { month: 'long', year: 'numeric' });
 }

@@ -398,3 +398,40 @@ a.btn.disabled { pointer-events: none; opacity: 0.5; }
 /* answer lists in the voice sheet */
 .answer-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 0; }
 .answer-list li { padding: 9px 0; border-top: 1px solid var(--line); font-weight: 500; }
+.rate-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; margin-top: -4px; }
+.rate-edit { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+
+/* advance in the day sheet */
+.amount {
+  display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 14px;
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+}
+.amount span { font-weight: 600; color: var(--muted); }
+.amount input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: 17px; }
+.amount input:focus { outline: none; }
+.amount:focus-within { border-color: var(--accent); }
+.given { display: grid; gap: 6px; }
+.given-row { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.given-row span { flex: 1; }
+
+/* ---------- language picker ---------- */
+.langs { display: grid; gap: 10px; }
+.lang {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 64px; padding: 12px 16px; text-align: left;
+  background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px;
+}
+.lang > span:first-child { display: grid; gap: 2px; }
+.lang b { font-size: 18px; }
+.lang.on { border-color: var(--accent); background: var(--accent-soft); }
+.lang-check {
+  width: 26px; height: 26px; border-radius: 999px; flex-shrink: 0;
+  display: grid; place-items: center; border: 1.5px solid var(--line); color: #fff;
+}
+.lang.on .lang-check { background: var(--accent); border-color: var(--accent); }
+.soon-langs { display: flex; flex-wrap: wrap; gap: 8px; }
+.soon-langs .pill { position: static; opacity: 0.7; }
+.lang-row {
+  display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 14px;
+  background: var(--accent-soft); color: var(--accent-ink); border-radius: 14px; font-size: 15px;
+}

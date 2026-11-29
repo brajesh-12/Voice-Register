@@ -1,3 +1,4 @@
+import { hours, t } from './i18n.js';
 // All money math lives here, in plain code. The voice layer never calculates.
 
 export function rupees(n) {
@@ -8,11 +9,17 @@ export function dayStatus(project, date, workerId) {
   return project.attendance[date]?.[workerId] || null;
 }
 
-// Overtime: hours per worker per day. Paid per hour = daily wage ÷ 8 (an 8-hour day),
-// unless a worker has their own otRate.
+// Overtime: hours per worker per day (only on full days).
+// Rate per hour: the worker's own rate → the site's rate → auto (daily wage ÷ 8-hour day).
 export const HOURS_PER_DAY = 8;
-export function otRate(worker) {
-  return worker.otRate || Math.round(worker.wage / HOURS_PER_DAY);
+export function autoOtRate(worker) {
+  return Math.round(worker.wage / HOURS_PER_DAY);
+}
+export function otRate(worker, project) {
+  return worker.otRate || project?.otRate || autoOtRate(worker);
+}
+export function otRateSource(worker, project) {
+  return worker.otRate ? 'worker' : project?.otRate ? 'site' : 'auto';
 }
 export function overtimeHours(project, date, workerId) {
   return project.overtime?.[date]?.[workerId] || 0;
@@ -53,7 +60,7 @@ export function hisaabRows(project, { from, to, workerId }) {
       if (inRange(date)) otHours += day[w.id] || 0;
     }
     const days = present + half * 0.5;
-    const otPay = otHours * otRate(w);
+    const otPay = otHours * otRate(w, project);
     const earned = days * w.wage + otPay;
     const advance = sumFor(project.advances, w.id, inRange);
     const paid = sumFor(project.payments, w.id, inRange);
@@ -81,19 +88,19 @@ export function totals(rows) {
 }
 
 export function shareText(project, rows, periodLabel) {
-  const lines = [`*${project.name}* — hisaab (${periodLabel})`, ''];
+  const lines = [t('wa_title', { site: project.name, period: periodLabel }), ''];
   for (const r of rows) {
     lines.push(
-      `${r.worker.name}: ${r.days} din × ${rupees(r.worker.wage)}` +
-        (r.otHours ? ` + ${r.otHours} ghante OT` : '') +
+      t('wa_line', { name: r.worker.name, days: r.days, wage: rupees(r.worker.wage) }) +
+        (r.otHours ? t('wa_ot', { h: hours(r.otHours) }) : '') +
         ` = ${rupees(r.earned)}` +
-        (r.advance ? `, advance ${rupees(r.advance)}` : '') +
-        (r.paid ? `, diye ${rupees(r.paid)}` : '') +
-        ` → *baaki ${rupees(r.due)}*`
+        (r.advance ? t('wa_adv', { amt: rupees(r.advance) }) : '') +
+        (r.paid ? t('wa_paid', { amt: rupees(r.paid) }) : '') +
+        t('wa_due', { amt: rupees(r.due) })
     );
   }
   if (rows.length > 1) {
-    lines.push('', `Kul baaki: *${rupees(totals(rows).due)}*`);
+    lines.push('', t('wa_total', { amt: rupees(totals(rows).due) }));
   }
   return lines.join('\n');
 }

@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { getStatus } from './lib/api.js';
 import { useStore } from './lib/store.js';
 import { sampleProject, emptyProject } from './lib/sample.js';
-import { EXAMPLES } from './lib/examples.js';
-import { EmptyHome, TypePicker, Setup, Tutorial } from './screens/Onboarding.jsx';
+import { examples, GROUPS, groupLabel } from './lib/examples.js';
+import { LANGUAGES, setLanguage, t } from './lib/i18n.js';
+import { EmptyHome, LanguagePicker, TypePicker, Setup, Tutorial } from './screens/Onboarding.jsx';
 import Register from './screens/Register.jsx';
 import Hisaab from './screens/Hisaab.jsx';
 import VoiceSheet from './components/VoiceSheet.jsx';
-import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ClipboardList, IndianRupee, Mic, Sparkles, UserPlus, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, CircleHelp, ClipboardList, IndianRupee, Languages, Mic, Sparkles, UserPlus, X } from 'lucide-react';
 import WorkerAdder from './components/WorkerAdder.jsx';
 import MonthPicker from './components/MonthPicker.jsx';
 import { addDays, addMonths, monthKey, monthLabel, prettyDate, todayKey } from './lib/dates.js';
@@ -15,7 +16,7 @@ import { addDays, addMonths, monthKey, monthLabel, prettyDate, todayKey } from '
 export default function App() {
   const store = useStore();
   const { state, active } = store;
-  const [flow, setFlow] = useState(null); // null | 'type' | 'setup'
+  const [flow, setFlow] = useState(null); // null | 'lang' | 'type' | 'setup'
   const [tab, setTab] = useState('register');
   const [voice, setVoice] = useState(null); // null | { text }
   const [help, setHelp] = useState(false);
@@ -26,10 +27,23 @@ export default function App() {
   const [adding, setAdding] = useState(false);
   const [pickMonth, setPickMonth] = useState(false);
   useEffect(() => { getStatus().then(setStatus); }, []);
+  // every t() call below reads this; changing it re-renders the whole app
+  setLanguage(state.lang);
+  useEffect(() => { document.documentElement.lang = state.lang === 'en' ? 'en' : 'hi'; }, [state.lang]);
 
   const startNew = () => setFlow('type');
 
-  /* onboarding */
+  /* onboarding: language first (also reachable later from the help sheet) */
+  if (!state.lang || flow === 'lang')
+    return (
+      <div className="phone">
+        <LanguagePicker
+          value={state.lang}
+          onBack={state.lang ? () => setFlow(null) : null}
+          onPick={(lang) => { store.setLang(lang); setFlow(null); }}
+        />
+      </div>
+    );
   if (flow === 'type') return <div className="phone"><TypePicker onPick={() => setFlow('setup')} onBack={() => setFlow(null)} /></div>;
   if (flow === 'setup')
     return (
@@ -55,42 +69,42 @@ export default function App() {
         <label className="site-switch">
           <span className="site-avatar">{active.name[0]}</span>
           <select
-            aria-label="Register chuniye"
+            aria-label={t('choose_register')}
             value={active.id}
             onChange={(e) => (e.target.value === 'new' ? startNew() : store.setActive(e.target.value))}
           >
             {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            <option value="new">+ Naya register</option>
+            <option value="new">{t('new_register')}</option>
           </select>
           <ChevronDown size={18} />
         </label>
         <div className="row" style={{ gap: 8 }}>
-          <span className={`badge ${status.ai ? 'ai' : ''}`} title={status.ai ? `Speech: ${status.stt || 'browser'} · AI: ${status.llm || 'rules'}` : 'Bina API key ke chal raha hai'}>
-            {status.ai && <Sparkles size={12} />}{status.ai ? 'AI mode' : 'Basic mode'}
+          <span className={`badge ${status.ai ? 'ai' : ''}`} title={status.ai ? `Speech: ${status.stt || 'browser'} · AI: ${status.llm || 'rules'}` : t('no_key')}>
+            {status.ai && <Sparkles size={12} />}{status.ai ? t('ai_mode') : t('basic_mode')}
           </span>
-          <button className="round-btn" onClick={() => setHelp(true)} aria-label="Madad"><CircleHelp size={20} /></button>
+          <button className="round-btn" onClick={() => setHelp(true)} aria-label={t('help')}><CircleHelp size={20} /></button>
         </div>
         </div>
         {tab === 'register' ? (
           <div className="date-bar">
-            <button className="round-btn" onClick={() => setDate(addDays(date, -1))} aria-label="Pichla din"><ChevronLeft size={20} /></button>
+            <button className="round-btn" onClick={() => setDate(addDays(date, -1))} aria-label={t('prev_day')}><ChevronLeft size={20} /></button>
             <div style={{ textAlign: 'center' }}>
-              <b>{date === todayKey() ? 'Aaj Ki Haazri' : 'Haazri'}</b>
+              <b>{date === todayKey() ? t('today_attendance') : t('attendance')}</b>
               <span>{prettyDate(date)}</span>
             </div>
-            <button className="round-btn" disabled={date >= todayKey()} onClick={() => setDate(addDays(date, 1))} aria-label="Agla din"><ChevronRight size={20} /></button>
+            <button className="round-btn" disabled={date >= todayKey()} onClick={() => setDate(addDays(date, 1))} aria-label={t('next_day')}><ChevronRight size={20} /></button>
           </div>
         ) : (
           <div className="date-bar">
-            <button className="round-btn" aria-label="Pichla mahina"
+            <button className="round-btn" aria-label={t('prev_month')}
               onClick={() => { setMonth(addMonths(month, filter.period === 'month' ? -1 : 0)); setFilter({ ...filter, period: 'month' }); }}>
               <ChevronLeft size={20} />
             </button>
-            <button className="month-title" onClick={() => setPickMonth(true)} aria-label="Mahina chuniye">
-              <b>Hisaab</b>
-              <span>{filter.period === 'month' ? monthLabel(month) : filter.period === 'week' ? 'Is hafte' : 'Shuru se ab tak'}<ChevronDown size={14} /></span>
+            <button className="month-title" onClick={() => setPickMonth(true)} aria-label={t('pick_month')}>
+              <b>{t('hisaab')}</b>
+              <span>{filter.period === 'month' ? monthLabel(month) : filter.period === 'week' ? t('this_week') : t('all_time')}<ChevronDown size={14} /></span>
             </button>
-            <button className="round-btn" aria-label="Agla mahina" disabled={filter.period === 'month' && month >= monthKey()}
+            <button className="round-btn" aria-label={t('next_month')} disabled={filter.period === 'month' && month >= monthKey()}
               onClick={() => { setMonth(filter.period === 'month' ? addMonths(month, 1) : monthKey()); setFilter({ ...filter, period: 'month' }); }}>
               <ChevronRight size={20} />
             </button>
@@ -100,20 +114,20 @@ export default function App() {
 
       <main className="screen">
         {tab === 'register' ? (
-          <Register project={active} date={date} onSetStatus={store.setStatus} onSetDay={store.setDay} />
+          <Register project={active} date={date} onSetStatus={store.setStatus} onSetDay={store.setDay} onSetOtRate={store.setOtRate} onRemoveAdvance={store.removeAdvance} />
         ) : (
           <Hisaab project={active} filter={filter} setFilter={setFilter} month={month} />
         )}
       </main>
 
       {tab === 'register' && (
-        <button className="fab" onClick={() => setAdding(true)}><UserPlus size={20} /> Add</button>
+        <button className="fab" onClick={() => setAdding(true)}><UserPlus size={20} /> {t('add')}</button>
       )}
 
       <nav className="bottom">
-        <button className={`tab ${tab === 'register' ? 'on' : ''}`} onClick={() => setTab('register')}><ClipboardList size={22} /> Register</button>
-        <button className="mic" onClick={() => setVoice({ text: '' })} aria-label="Boliye"><Mic size={28} /></button>
-        <button className={`tab ${tab === 'hisaab' ? 'on' : ''}`} onClick={() => setTab('hisaab')}><IndianRupee size={22} /> Hisaab</button>
+        <button className={`tab ${tab === 'register' ? 'on' : ''}`} onClick={() => setTab('register')}><ClipboardList size={22} /> {t('tab_register')}</button>
+        <button className="mic" onClick={() => setVoice({ text: '' })} aria-label={t('speak')}><Mic size={28} /></button>
+        <button className={`tab ${tab === 'hisaab' ? 'on' : ''}`} onClick={() => setTab('hisaab')}><IndianRupee size={22} /> {t('hisaab')}</button>
       </nav>
 
       {voice && (
@@ -147,13 +161,13 @@ export default function App() {
         <div className="overlay" onClick={() => setAdding(false)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="grabber" />
-            <div className="row spread"><h2>Naya labour jodo</h2><button className="icon-btn" onClick={() => setAdding(false)} aria-label="Band karo"><X size={18} /></button></div>
+            <div className="row spread"><h2>{t('add_labour')}</h2><button className="icon-btn" onClick={() => setAdding(false)} aria-label={t('close')}><X size={18} /></button></div>
             <WorkerAdder
               existing={active.workers}
               status={status}
               onAdd={(list) => store.applyOps(list.map((w) => ({ type: 'add_worker', name: w.name, wage: w.wage })))}
             />
-            <button className="btn btn-primary btn-block" onClick={() => setAdding(false)}>Ho gaya</button>
+            <button className="btn btn-primary btn-block" onClick={() => setAdding(false)}>{t('done')}</button>
           </div>
         </div>
       )}
@@ -166,18 +180,22 @@ export default function App() {
         <div className="overlay" onClick={() => setHelp(false)}>
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="grabber" />
-            <div className="row spread"><h2>Aise boliye</h2><button className="icon-btn" onClick={() => setHelp(false)} aria-label="Band karo"><X size={18} /></button></div>
-            {['Haazri', 'Paisa', 'Sawaal', 'Naya labour'].map((g) => (
+            <div className="row spread"><h2>{t('help_title')}</h2><button className="icon-btn" onClick={() => setHelp(false)} aria-label={t('close')}><X size={18} /></button></div>
+            <button className="lang-row" onClick={() => { setHelp(false); setFlow('lang'); }}>
+              <Languages size={18} /> {t('language')}: <b>{LANGUAGES.find((l) => l.id === state.lang)?.name}</b>
+              <ChevronRight size={18} style={{ marginLeft: 'auto' }} />
+            </button>
+            {GROUPS.map((g) => (
               <div key={g}>
-                <p className="label" style={{ marginBottom: 8 }}>{g}</p>
+                <p className="label" style={{ marginBottom: 8 }}>{groupLabel(g)}</p>
                 <div className="examples">
-                  {EXAMPLES.filter((e) => e.group === g).map((e) => (
+                  {examples().filter((e) => e.group === g).map((e) => (
                     <button key={e.text} className="example" onClick={() => { setHelp(false); setVoice({ text: e.text }); }}>{e.text}</button>
                   ))}
                 </div>
               </div>
             ))}
-            <button className="btn btn-ghost" style={{ color: 'var(--red)' }} onClick={() => { if (window.confirm('Saara data mita dein?')) { store.reset(); setHelp(false); } }}>Sab data reset karo</button>
+            <button className="btn btn-ghost" style={{ color: 'var(--red)' }} onClick={() => { if (window.confirm(t('reset_confirm'))) { store.reset(); setHelp(false); } }}>{t('reset_data')}</button>
           </div>
         </div>
       )}

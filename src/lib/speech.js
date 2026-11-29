@@ -1,14 +1,15 @@
 // Basic-mode speech: Chrome's built-in recognition, no key needed.
-// AI mode (Wispr / Sarvam via the server) plugs in here later.
+// AI mode records audio and sends it to Sarvam via the server.
+import { speechLang, t } from './i18n.js';
 
 const Recognition =
   typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition);
 
 export const speechSupported = Boolean(Recognition);
 
-export function listen({ onPartial, onFinal, onError, lang = 'hi-IN' }) {
+export function listen({ onPartial, onFinal, onError, lang = speechLang() }) {
   if (!Recognition) {
-    onError?.('Is browser mein mic support nahi hai. Chrome use karein ya type karein.');
+    onError?.(t('no_mic_support'));
     return () => {};
   }
   const rec = new Recognition();
@@ -24,7 +25,7 @@ export function listen({ onPartial, onFinal, onError, lang = 'hi-IN' }) {
     }
     onPartial?.(finalText || interim);
   };
-  rec.onerror = (e) => onError?.(e.error === 'not-allowed' ? 'Mic ki permission dijiye.' : 'Awaaz sunai nahi di, dobara try karein.');
+  rec.onerror = (e) => onError?.(e.error === 'not-allowed' ? t('vs_mic_permission') : t('vs_no_voice'));
   rec.onend = () => onFinal?.(finalText);
   rec.start();
   return () => rec.stop();
@@ -47,7 +48,7 @@ export async function record({ onDone, onError, maxMs = 15000 }) {
     const timer = setTimeout(() => rec.state === 'recording' && rec.stop(), maxMs);
     return () => { clearTimeout(timer); if (rec.state === 'recording') rec.stop(); };
   } catch {
-    onError?.('Mic ki permission dijiye.');
+    onError?.(t('vs_mic_permission'));
     return () => {};
   }
 }
@@ -58,7 +59,7 @@ export const recordingSupported =
 export function speak(text) {
   try {
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'hi-IN';
+    u.lang = speechLang();
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(u);
   } catch { /* speech output unavailable */ }

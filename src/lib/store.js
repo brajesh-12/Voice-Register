@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { uid } from './sample.js';
 
 const KEY = 'voice-register-v1';
-const initial = { projects: [], activeId: null, tutorialDone: false };
+const initial = { projects: [], activeId: null, tutorialDone: false, lang: null };
 
 function load() {
   try {
@@ -35,16 +35,21 @@ export function useStore() {
     addProject: (project) =>
       setState((s) => ({ ...s, projects: [...s.projects, project], activeId: project.id })),
     setActive: (id) => setState((s) => ({ ...s, activeId: id })),
+    setLang: (lang) => setState((s) => ({ ...s, lang })),
     finishTutorial: () => setState((s) => ({ ...s, tutorialDone: true })),
     applyOps: (ops) => updateActive((p) => applyOps(p, ops)),
     setStatus: (date, workerId, status) =>
       updateActive((p) => applyOps(p, [{ type: 'set', date, workerId, status }])),
-    setDay: (date, workerId, status, hours) =>
+    setDay: (date, workerId, status, hours, advance = 0) =>
       updateActive((p) => applyOps(p, [
         { type: 'set', date, workerId, status },
-        ...(status === 'absent' ? [] : [{ type: 'overtime', date, workerId, hours }]),
+        ...(status === 'present' ? [{ type: 'overtime', date, workerId, hours }] : []),
+        ...(advance > 0 ? [{ type: 'advance', date, workerId, amount: advance }] : []),
       ])),
-    reset: () => setState(initial),
+    removeAdvance: (id) => updateActive((p) => applyOps(p, [{ type: 'remove_advance', id }])),
+    setOtRate: (scope, workerId, rate) =>
+      updateActive((p) => applyOps(p, [{ type: 'ot_rate', scope, workerId, rate }])),
+    reset: () => setState((s) => ({ ...initial, lang: s.lang })), // keep the chosen language
   };
 }
 
@@ -58,16 +63,29 @@ export function applyOps(p, ops) {
       }
     } else if (op.type === 'set') {
       (p.attendance[op.date] ||= {})[op.workerId] = op.status;
-      if (op.status === 'absent') delete p.overtime?.[op.date]?.[op.workerId];
+      // overtime only goes with a full day
+      if (op.status !== 'present') delete p.overtime?.[op.date]?.[op.workerId];
     } else if (op.type === 'overtime') {
       const ot = ((p.overtime ||= {})[op.date] ||= {});
       if (op.hours > 0) ot[op.workerId] = op.hours;
       else delete ot[op.workerId];
-      // overtime means they came: mark present if nothing was marked yet
+      // overtime means a full day of work
       const day = (p.attendance[op.date] ||= {});
-      if (op.hours > 0 && (!day[op.workerId] || day[op.workerId] === 'absent')) day[op.workerId] = 'present';
+      if (op.hours > 0) day[op.workerId] = 'present';
+    } else if (op.type === 'ot_rate') {
+      // rate: null = back to auto. scope "worker" or "site".
+      const rate = op.rate > 0 ? op.rate : undefined;
+      if (op.scope === 'site') {
+        p.otRate = rate;
+        p.workers.forEach((w) => { delete w.otRate; }); // one rate for everyone
+      } else {
+        const w = p.workers.find((x) => x.id === op.workerId);
+        if (w) w.otRate = rate;
+      }
     } else if (op.type === 'advance') {
       p.advances.push({ id: uid('a'), workerId: op.workerId, date: op.date, amount: op.amount });
+    } else if (op.type === 'remove_advance') {
+      p.advances = p.advances.filter((a) => a.id !== op.id);
     } else if (op.type === 'payment') {
       p.payments.push({ id: uid('pay'), workerId: op.workerId, date: op.date, amount: op.amount });
     } else if (op.type === 'add_worker') {
