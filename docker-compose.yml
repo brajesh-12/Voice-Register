@@ -1,0 +1,13 @@
+# One command: docker compose up --build  →  http://localhost:3000
+# Works with no keys (Basic mode). Add keys in .env to turn on AI mode.
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - STT_MODE=${STT_MODE:-}
