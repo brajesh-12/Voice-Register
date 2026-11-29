@@ -75,8 +75,35 @@ const is = {
   week: (t) => /(hafte|hafta|hapte|week)/.test(t),
   month: (t) => /(mahine|mahina|month)/.test(t),
   yesterday: (t) => t === 'kal' || t === 'yesterday',
-  clauseEnd: (t) => /^(aye|aya|ayi|ae|liya|liye|lia|diye|diya|gaya|gaye|tha|the|hai|hain|do|karo)$/.test(t),
+  today: (t) => /^(aj|today)$/.test(t),
+  previous: (t) => /^(pichle|pichla|pichli|pichhle|pichhla|last|purane)$/.test(t),
+  overtime: (t) => /^(overtime|ovartime|ovartaim|ot|extra|ovaratm)$/.test(t),
+  hours: (t) => /^(ghante|ghanta|ghanton|gante|ganta|hour|hours|hr|hrs)$/.test(t),
+  when: (t) => /^(kab|when)$/.test(t),
+  who: (t) => /^(kaun|kon|kaon|who|kis|kiska|kiske|kiski|kisne|kisko|kiskakiska|kiskekiske|kiskokisko|kauncaun|kaunkaun|kiskiska)$/.test(t) || /^kis(ka|ke|ki|ne|ko)?kis/.test(t),
+  most: (t) => /^(sabse|sabase|sabsa|most|zyada|jyada|jada)$/.test(t),
+  leave: (t) => /^(chuti|chutti|chhuti|chhutti|leave|naga)$/.test(t),
+  days: (t) => /^(din|dino|dinon|days|day)$/.test(t),
+  wage: (t) => /(dihadi|dihari|dahadi|dahadi|mazduri|majduri|wage|rate)/.test(t),
+  due: (t) => /^(baki|bacha|baca|dena|due|banta|bakaya)$/.test(t),
+  money: (t) => /^(paise|paisa|pese|payment|pagar|salary|tankhva|bhugtan)$/.test(t),
+  last: (t) => /^(akhri|akhiri|antim|last|latest)$/.test(t),
+  work: (t) => /^(kam|karte|karta|labour|mazdur|majdur|worker|workers)$/.test(t),
+  total: (t) => /^(total|kul|pura|sara|saara)$/.test(t),
+  clauseEnd: (t) => /^(aye|aya|ayi|ae|liya|liye|lia|diye|diya|gaya|gaye|tha|the|hai|hain|do|karo|kiya|kiye|kia)$/.test(t),
 };
+
+// Small spoken numbers: "do ghante", "dedh ghanta"
+const NUMBER_WORDS = {
+  ek: 1, do: 2, tin: 3, char: 4, panch: 5, chhe: 6, che: 6, chah: 6, sat: 7, ath: 8, nau: 9, das: 10,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
+  dedh: 1.5, dhai: 2.5, adha: 0.5,
+};
+function numberAt(token) {
+  const digits = token.raw.replace(/[^\d.]/g, '');
+  if (digits) return Number(digits);
+  return NUMBER_WORDS[token.n] || 0;
+}
 
 const STOP = new Set(['aj', 'kal', 'sab', 'aur', 'ne', 'ko', 'ka', 'ki', 'ke', 'din', 'roz', 'rupaye', 'rupay', 'rs', 'hai', 'tha', 'is', 'se', 'nahi', 'sirf', 'bas', 'adha', 'aya', 'aye', 'ayi', 'liya', 'diye', 'diya', 'hisab', 'kitna', 'kitne', 'log', 'naya', 'nai', 'labour', 'mazdur', 'galti', 'present', 'advance', 'total', 'banta', 'baki', 'dena', 'mahine', 'hafte', 'vale', 'site', 'pe', 'par']);
 
@@ -110,7 +137,10 @@ export function parse(text, project) {
   const ns = tokens.map((t) => t.n);
   const has = (test) => ns.some(test);
   const date = has(is.yesterday) ? addDays(todayKey(), -1) : todayKey();
-  const period = has(is.month) ? 'month' : has(is.week) ? 'week' : null;
+  const previous = has(is.previous);
+  const period = has(is.month) ? (previous ? 'last_month' : 'month')
+    : has(is.week) ? (previous ? 'last_week' : 'week')
+    : null;
   const workers = project.workers;
 
   // names in order of appearance
@@ -124,25 +154,17 @@ export function parse(text, project) {
   const firstName = found[0]?.id || null;
 
   /* questions */
-  if (has(is.hisaab)) {
-    return { kind: 'query', query: { type: 'hisaab', workerId: firstName, period: period || 'month' }, ambiguous };
-  }
-  if (has(is.howMuch) && has(is.people)) {
-    return { kind: 'query', query: { type: 'count', date }, ambiguous };
-  }
-  if (has(is.howMuch) && has(is.advance)) {
-    return { kind: 'query', query: { type: 'advance', workerId: firstName, period: period || 'all' }, ambiguous };
-  }
-  if (has(is.howMuch)) {
-    return { kind: 'query', query: { type: 'due', workerId: firstName, period: period || 'week' }, ambiguous };
-  }
+  const q = questionFrom({ has, ns, firstName, period, date, tokens });
+  if (q) return { kind: 'query', query: q, ambiguous };
 
   /* operations — split into clauses at verbs, since speech has no commas */
   const clauses = [];
   let cur = [];
   tokens.forEach((t, i) => {
     cur.push(i);
-    if (is.clauseEnd(t.n)) { clauses.push(cur); cur = []; }
+    // "do" can mean "two" ("do ghante"), so it only ends a clause when it isn't a number
+    const isNumber = NUMBER_WORDS[t.n] && tokens[i + 1] && is.hours(tokens[i + 1].n);
+    if (is.clauseEnd(t.n) && !isNumber) { clauses.push(cur); cur = []; }
   });
   if (cur.length) clauses.push(cur);
 
@@ -157,6 +179,16 @@ export function parse(text, project) {
     const cHas = (test) => cn.some(test);
 
     if (cHas(is.all)) allPresent = true;
+    const hoursIdx = idx.find((i) => is.hours(ns[i]));
+    if (cHas(is.overtime) || hoursIdx !== undefined) {
+      // "Raju ne 2 ghante overtime kiya" — the number just before "ghante", else any number
+      const before = hoursIdx !== undefined ? idx.filter((i) => i < hoursIdx).reverse().map((i) => numberAt(tokens[i])).find((n) => n > 0) : 0;
+      const hours = before || idx.map((i) => numberAt(tokens[i])).find((n) => n > 0 && n <= 16) || 0;
+      if (hours && ids.length) {
+        ids.forEach((id) => money.push({ type: 'overtime', workerId: id, hours, date }));
+        continue;
+      }
+    }
     if (cHas(is.advance) && amount && ids.length) {
       money.push({ type: 'advance', workerId: ids[0], amount, date });
     } else if (cn.includes('ko') && cHas(is.pay) && amount && ids.length) {
@@ -203,10 +235,78 @@ export function parseWorkerList(text, existing = []) {
       pending.forEach((name) => out.push({ name, wage }));
       pending = [];
     } else if (!skip.test(t.n) && t.n.length >= 2) {
-      const pretty = DEVANAGARI.test(t.raw) ? transliterateWord(t.raw) : t.raw;
+      // पप्पू → Pappu, रवी → Ravi (how these names are usually written in English)
+      const pretty = DEVANAGARI.test(t.raw) ? transliterateWord(t.raw).replace(/oo$/, 'u').replace(/ee$/, 'i') : t.raw;
       pending.push(pretty.charAt(0).toUpperCase() + pretty.slice(1).toLowerCase());
     }
   }
   const taken = new Set(existing.map((w) => norm(w.name)));
   return out.filter((w) => !taken.has(norm(w.name)));
+}
+
+/* ---------- questions (Basic mode) ----------
+   Works out WHAT is being asked; answers.js calculates the answer from the data. */
+function questionFrom({ has, ns, firstName, period, date, tokens }) {
+  const asking = has(is.when) || has(is.who) || has(is.howMuch) || has(is.hisaab) || has(is.most)
+    || tokens.some((t) => /\?$/.test(t.raw)) || ns.some((t) => /^(batao|bata|bolo|dikhao)$/.test(t));
+  if (!asking) return null;
+  const onDay = has(is.today) || has(is.yesterday);
+  const worker = firstName;
+
+  if (has(is.hisaab)) return { type: 'hisaab', workerId: worker, period: period || 'month' };
+
+  if (has(is.when)) {
+    if (has(is.advance)) return { type: 'when_advance', workerId: worker };
+    if (has(is.money) || has(is.pay)) return { type: 'when_paid', workerId: worker };
+    if (has(is.overtime)) return { type: 'dates_status', status: 'overtime', workerId: worker, period: period || 'month' };
+    if (has(is.not) || has(is.leave)) return { type: 'dates_status', status: 'absent', workerId: worker, period: period || 'month' };
+    if (has(is.half)) return { type: 'dates_status', status: 'half', workerId: worker, period: period || 'month' };
+    return { type: 'last_seen', workerId: worker };
+  }
+
+  if (has(is.most)) {
+    const metric = has(is.leave) || has(is.not) ? 'absent'
+      : has(is.overtime) ? 'overtime'
+      : has(is.advance) ? 'advance'
+      : has(is.due) ? 'due'
+      : has(is.days) || has(is.arrive) ? 'days'
+      : 'due';
+    return { type: 'top', metric, period: period || 'month' };
+  }
+
+  if (has(is.who) && !worker) {
+    const status = has(is.overtime) ? 'overtime'
+      : has(is.not) || has(is.leave) ? 'absent'
+      : has(is.half) ? 'half'
+      : has(is.advance) ? 'advance'
+      : has(is.due) ? 'due'
+      : 'present';
+    // a day ("aaj", "kal") unless a week/month was named
+    return period && !onDay ? { type: 'who', status, period } : { type: 'who', status, date };
+  }
+
+  if (has(is.howMuch) || has(is.who)) {
+    if (has(is.overtime) || has(is.hours)) {
+      return worker ? { type: 'overtime', workerId: worker, period: period || 'month' }
+        : { type: 'who', status: 'overtime', ...(period && !onDay ? { period } : { date }) };
+    }
+    if (has(is.wage)) return { type: 'wage', workerId: worker };
+    if (has(is.advance)) return { type: 'advance', workerId: worker, period: period || 'all' };
+    if (has(is.days) || (worker && has(is.arrive))) {
+      if (!worker) return { type: 'count', date };
+      return { type: 'days', workerId: worker, period: period || 'month' };
+    }
+    if (has(is.people) || has(is.work)) {
+      return has(is.arrive) || onDay ? { type: 'count', date } : { type: 'team_size' };
+    }
+    if (has(is.leave) || has(is.not)) {
+      return worker ? { type: 'dates_status', status: 'absent', workerId: worker, period: period || 'month' }
+        : { type: 'who', status: 'absent', ...(period && !onDay ? { period } : { date }) };
+    }
+    if (!worker) return { type: 'total_due', period: period || 'week' };
+    return { type: 'due', workerId: worker, period: period || 'week' };
+  }
+
+  if (has(is.last) && worker) return { type: 'last_seen', workerId: worker };
+  return null;
 }

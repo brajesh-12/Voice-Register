@@ -19,22 +19,38 @@ Allowed ops:
 - {"type":"advance","date":"YYYY-MM-DD","workerId":"id","amount":number}   // advance / udhaar taken
 - {"type":"payment","date":"YYYY-MM-DD","workerId":"id","amount":number}   // wages paid ("ko 3000 de diye")
 - {"type":"add_worker","name":"Name","wage":number}                       // new labour with daily wage
+- {"type":"overtime","date":"YYYY-MM-DD","workerId":"id","hours":number}  // extra hours worked ("2 ghante overtime")
 One sentence can produce several ops. "aadha din" = half. "kal" = yesterday. Default date is TODAY.
 A correction like "galti se present laga, X nahi aaya tha" is a "set" with the corrected status.
 
 Shape for questions:
-{"kind":"query","query":{"type":"due|advance|hisaab|count","workerId":"id or null","period":"week|month|all","date":"YYYY-MM-DD"}}
-- due: how much is owed to someone ("kitna banta hai", "kitna dena hai")
-- advance: total advance of someone
-- hisaab: a statement to see or share ("X ka hisaab", "sabka hisaab") — workerId null means everyone
-- count: how many came on a date ("kitne log aaye")
-Default period: week for due, all for advance, month for hisaab.
+{"kind":"query","query":{"type":"...","workerId":"id or null","period":"week|month|last_week|last_month|all","date":"YYYY-MM-DD","status":"...","metric":"..."}}
+Question types:
+- due: how much is owed to one person ("kitna banta hai")            [workerId, period]
+- total_due: how much is owed to everyone ("kul kitna dena hai")     [period]
+- advance: total advance of one person                               [workerId, period]
+- hisaab: a statement to see or share; workerId null = everyone      [period]
+- days: how many days a person came ("kitne din aaya")               [workerId, period]
+- overtime: one person's overtime hours ("kitna overtime kiya")      [workerId, period]
+- wage: a person's daily wage ("dihadi kitni hai")                   [workerId]
+- count: how many came on a day ("aaj kitne log aaye")               [date]
+- team_size: how many workers on the site                            []
+- when_advance / when_paid: when advance / wages were given          [workerId]
+- last_seen: when a person last came                                 [workerId]
+- dates_status: which dates a person was absent|half|overtime        [workerId, status, period]
+- who: who was absent|half|present|overtime|advance|due              [status, and date OR period]
+- top: who has the most absent|overtime|advance|due|days            [metric, period]
+Defaults: week for due/total_due, all for advance, month for hisaab/days/overtime/top/dates_status.
+"pichle mahine" = last_month, "pichle hafte" = last_week. For "who" on a day ("aaj", "kal") give date, not period.
 
 If the sentence is not about the register: {"kind":"unknown"}`;
 
 const STATUS = new Set(['present', 'absent', 'half']);
-const QUERY = new Set(['due', 'advance', 'hisaab', 'count']);
-const PERIOD = new Set(['week', 'month', 'all']);
+const QUERY = new Set(['due', 'total_due', 'advance', 'hisaab', 'days', 'overtime', 'wage', 'count', 'team_size', 'when_advance', 'when_paid', 'last_seen', 'dates_status', 'who', 'top']);
+const PERIOD = new Set(['week', 'month', 'last_week', 'last_month', 'all']);
+const Q_STATUS = new Set(['absent', 'half', 'present', 'overtime', 'advance', 'due']);
+const METRIC = new Set(['absent', 'overtime', 'advance', 'due', 'days']);
+const DEFAULT_PERIOD = { due: 'week', total_due: 'week', advance: 'all' };
 const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 const money = (n) => Number.isFinite(Number(n)) && Number(n) > 0 && Number(n) < 10_000_000;
 
@@ -53,14 +69,20 @@ export function validate(raw, workers, today) {
 
   if (raw?.kind === 'query' && QUERY.has(raw.query?.type)) {
     const q = raw.query;
+    const query = {
+      type: q.type,
+      workerId: okId(q.workerId) ? q.workerId : null,
+      period: PERIOD.has(q.period) ? q.period : DEFAULT_PERIOD[q.type] || 'month',
+      date: date(q.date),
+    };
+    if (q.type === 'who' || q.type === 'dates_status') query.status = Q_STATUS.has(q.status) ? q.status : 'absent';
+    if (q.type === 'top') query.metric = METRIC.has(q.metric) ? q.metric : 'due';
+    // "who" is about one day unless a week/month was asked for
+    if (q.type === 'who' && !PERIOD.has(q.period)) delete query.period;
+    if (q.type === 'who' && query.period) delete query.date;
     return {
       kind: 'query',
-      query: {
-        type: q.type,
-        workerId: okId(q.workerId) ? q.workerId : null,
-        period: PERIOD.has(q.period) ? q.period : q.type === 'due' ? 'week' : q.type === 'advance' ? 'all' : 'month',
-        date: date(q.date),
-      },
+      query,
       ambiguous: cleanAmbiguous(raw.ambiguous, okId),
       source: 'ai',
     };
@@ -80,6 +102,8 @@ export function validate(raw, workers, today) {
         ops.push({ type: 'set', date: date(op.date), workerId: op.workerId, status: op.status });
       } else if ((op?.type === 'advance' || op?.type === 'payment') && okId(op.workerId) && money(op.amount)) {
         ops.push({ type: op.type, date: date(op.date), workerId: op.workerId, amount: Math.round(Number(op.amount)) });
+      } else if (op?.type === 'overtime' && okId(op.workerId) && Number(op.hours) > 0 && Number(op.hours) <= 16) {
+        ops.push({ type: 'overtime', date: date(op.date), workerId: op.workerId, hours: Math.round(Number(op.hours) * 2) / 2 });
       } else if (op?.type === 'add_worker' && typeof op.name === 'string' && op.name.trim() && money(op.wage)) {
         ops.push({ type: 'add_worker', name: op.name.trim(), wage: Math.round(Number(op.wage)) });
       }

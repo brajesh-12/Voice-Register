@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { listen, record, recordingSupported, speak, speechSupported } from '../lib/speech.js';
 import { transcribeAudio, understandText } from '../lib/api.js';
-import { hisaabRows, rupees, summaryForDay, shareText, whatsappLink } from '../lib/hisaab.js';
+import { hisaabRows, otRate, rupees, shareText, whatsappLink } from '../lib/hisaab.js';
+import { answer } from '../lib/answers.js';
 import { periodRange, PERIOD_LABEL, prettyDate } from '../lib/dates.js';
 import { EXAMPLES } from '../lib/examples.js';
-import { MicIcon } from './Art.jsx';
+import { CircleCheck, CircleX, Clock3, HandCoins, MessageCircle, Mic, Square, Timer, TriangleAlert, UserPlus, Wallet, X } from 'lucide-react';
 
 // The core voice flow: listen → understand → confirm (or answer).
 export default function VoiceSheet({ project, status, initialText = '', onApply, onOpenHisaab, onClose }) {
@@ -24,7 +25,7 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
     const r = await understandText(t, project, status);
     setThinking(false);
     setResult(r);
-    if (r.kind === 'query') speak(answerText(r.query));
+    if (r.kind === 'query') speak(answer(r.query, project).text);
   };
 
   useEffect(() => {
@@ -65,37 +66,31 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
     });
   };
 
-  /* ---------- answers for questions (math done in hisaab.js) ---------- */
-  function answerText(q) {
-    if (q.type === 'count') {
-      const s = summaryForDay(project, q.date);
-      return `${prettyDate(q.date)}: ${s.present} poore din, ${s.half} aadha din, ${s.absent} nahi aaye.`;
-    }
-    if (!q.workerId) return 'Kiska? Naam ke saath poochiye.';
-    const [row] = hisaabRows(project, { ...periodRange(q.period), workerId: q.workerId });
-    if (q.type === 'advance') return `${row.worker.name} ka ${PERIOD_LABEL[q.period].toLowerCase()} advance ${rupees(row.advance)} hai.`;
-    return `${row.worker.name}: ${row.days} din × ${rupees(row.worker.wage)} = ${rupees(row.earned)}` +
-      (row.advance ? `, advance ${rupees(row.advance)}` : '') +
-      (row.paid ? `, diye ${rupees(row.paid)}` : '') +
-      `. Baaki ${rupees(row.due)}.`;
-  }
+  // Answers are calculated in lib/answers.js (plain code, no AI math).
+  const answerFor = (query) => answer(query, project);
 
+  // Each line of the confirm card: [Icon, tone, text]
   function opLine(op) {
     if (op.type === 'all_except') {
       const present = project.workers.length - op.absent.length - op.half.length;
       return [
-        ['✅', `${present} log poore din present`],
-        ...op.absent.map((id) => ['❌', `${name(id)} nahi aaya`]),
-        ...op.half.map((id) => ['🌓', `${name(id)} aadha din`]),
+        [CircleCheck, 'green', `${present} log poore din present`],
+        ...op.absent.map((id) => [CircleX, 'red', `${name(id)} nahi aaya`]),
+        ...op.half.map((id) => [Clock3, 'amber', `${name(id)} aadha din`]),
       ];
     }
     if (op.type === 'set') {
-      const label = { present: 'present', absent: 'nahi aaya', half: 'aadha din' }[op.status];
-      return [[{ present: '✅', absent: '❌', half: '🌓' }[op.status], `${name(op.workerId)} ${label}`]];
+      const map = { present: [CircleCheck, 'green', 'present'], absent: [CircleX, 'red', 'nahi aaya'], half: [Clock3, 'amber', 'aadha din'] };
+      const [Icon, tone, label] = map[op.status];
+      return [[Icon, tone, `${name(op.workerId)} ${label}`]];
     }
-    if (op.type === 'advance') return [['💰', `${name(op.workerId)} ko ${rupees(op.amount)} advance`]];
-    if (op.type === 'payment') return [['🤝', `${name(op.workerId)} ko ${rupees(op.amount)} diye`]];
-    if (op.type === 'add_worker') return [['➕', `Naya labour: ${op.name}, ${rupees(op.wage)} roz`]];
+    if (op.type === 'advance') return [[Wallet, 'accent', `${name(op.workerId)} ko ${rupees(op.amount)} advance`]];
+    if (op.type === 'payment') return [[HandCoins, 'accent', `${name(op.workerId)} ko ${rupees(op.amount)} diye`]];
+    if (op.type === 'add_worker') return [[UserPlus, 'accent', `Naya labour: ${op.name}, ${rupees(op.wage)} roz`]];
+    if (op.type === 'overtime') {
+      const w = project.workers.find((x) => x.id === op.workerId);
+      return [[Timer, 'accent', `${name(op.workerId)}: ${op.hours} ${op.hours === 1 ? 'ghanta' : 'ghante'} overtime (${rupees(op.hours * otRate(w))})`]];
+    }
     return [];
   }
 
@@ -108,91 +103,117 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
 
   const q = result?.kind === 'query' ? result.query : null;
   const date = result?.ops?.[0]?.date;
+  const title = listening ? 'Sun raha hoon…' : thinking ? 'Samajh raha hoon…' : result?.kind === 'query' ? 'Jawab' : result?.kind === 'ops' ? 'Yeh samjha' : 'Boliye';
 
   return (
     <div className="overlay" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
+        <div className="grabber" />
         <div className="row spread">
-          <h2>{listening ? 'Sun raha hoon…' : thinking ? 'Samajh raha hoon…' : result ? 'Yeh samjha' : 'Boliye'}</h2>
-          <button className="btn-ghost btn" onClick={onClose}>Band</button>
+          <h2>{title}</h2>
+          <button className="icon-btn" onClick={onClose} aria-label="Band karo"><X size={18} /></button>
         </div>
 
-        {listening && <div className="transcript">{text || <span className="muted">{useAiMic ? 'Boliye, phir mic dobara dabaiye…' : 'Boliye…'}</span>}</div>}
+        {listening && (
+          <div className="transcript">
+            {text || <span className="muted">{useAiMic ? 'Boliye, phir mic dobara dabaiye…' : 'Boliye…'}</span>}
+          </div>
+        )}
 
-        <div className="row">
-          <input
-            className="text-input"
-            placeholder="Ya yahan type karein"
-            value={text}
-            onChange={(e) => { setText(e.target.value); setResult(null); }}
-            onKeyDown={(e) => e.key === 'Enter' && understand(text)}
-          />
-          <button className="btn btn-soft" onClick={() => understand(text)}>Samjho</button>
-        </div>
+        {!listening && (
+          <div className="input-row">
+            <input
+              className="text-input"
+              placeholder="Boliye ya yahan type karein"
+              value={text}
+              onChange={(e) => { setText(e.target.value); setResult(null); }}
+              onKeyDown={(e) => e.key === 'Enter' && understand(text)}
+            />
+            <button className="btn btn-soft" style={{ minHeight: 48 }} onClick={() => understand(text)} disabled={!text.trim() || thinking}>Samjho</button>
+          </div>
+        )}
+
+        {thinking && <div className="row" style={{ justifyContent: 'center', padding: 12 }}><span className="spinner" /></div>}
 
         {!result && !thinking && (
-          <div className="row" style={{ justifyContent: 'center' }}>
-            <button className={`mic ${listening ? 'pulse' : ''}`} style={{ marginTop: 0 }} onClick={listening ? () => stopRef.current?.() : startListening} aria-label="Bolna shuru karein">
-              <MicIcon />
+          <div style={{ display: 'grid', justifyItems: 'center', gap: 8, padding: '4px 0' }}>
+            <button
+              className={`mic ${listening ? 'listening listening-ring' : ''}`}
+              onClick={listening ? () => stopRef.current?.() : startListening}
+              aria-label={listening ? 'Rok do' : 'Bolna shuru karein'}
+            >
+              {listening ? <Square size={24} fill="currentColor" /> : <Mic size={28} />}
             </button>
+            <span className="small muted">{listening ? 'Ho gaya? Dabaiye' : 'Dabaiye aur boliye'}</span>
           </div>
         )}
         {!speechSupported && !useAiMic && !result && <p className="hint">Is browser mein mic nahi chalega. Chrome mein kholiye ya type kariye.</p>}
-        {error && <p className="hint" style={{ color: 'var(--red)' }}>{error}</p>}
+        {error && <p className="warn"><TriangleAlert size={16} /> {error}</p>}
 
         {result?.kind === 'ops' && (
           <div className="card">
-            <p className="small muted">{date ? prettyDate(date) : ''} · save karne se pehle check karein · {result.source === 'ai' ? 'AI' : 'Basic'}</p>
-            {result.ops.flatMap(opLine).map(([icon, line], i) => (
-              <div className="op" key={i}><span className="op-icon">{icon}</span><span>{line}</span></div>
+            <p className="small muted" style={{ marginBottom: 4 }}>
+              {date ? prettyDate(date) : ''} · save karne se pehle check karein{result.source === 'ai' ? ' · AI' : ''}
+            </p>
+            {result.ops.flatMap(opLine).map(([Icon, tone, line], i) => (
+              <div className="op" key={i}><span className={`op-icon ${tone}`}><Icon size={18} /></span><span>{line}</span></div>
             ))}
             {result.ambiguous.map((a) => (
-              <p key={a.heard} className="small" style={{ color: 'var(--amber)' }}>
-                "{a.heard}" — {a.options.map(name).join(' ya ')}? Naam saaf boliye.
-              </p>
+              <p key={a.heard} className="warn"><TriangleAlert size={16} /> "{a.heard}": {a.options.map(name).join(' ya ')}? Naam saaf boliye.</p>
             ))}
             {(result.unknownNames || []).map((n) => (
-              <p key={n} className="small" style={{ color: 'var(--amber)' }}>"{n}" register mein nahi hai. Naya labour hai to boliye: "Naya labour {n} 600 roz"</p>
+              <p key={n} className="warn"><TriangleAlert size={16} /> "{n}" register mein nahi hai. Naya labour hai to boliye: "Naya labour {n} 600 roz"</p>
             ))}
-            <div className="row" style={{ marginTop: 12 }}>
+            <div className="row" style={{ marginTop: 14 }}>
               <button className="btn btn-soft" onClick={() => setResult(null)}>Badlo</button>
               <button className="btn btn-primary btn-block" disabled={!result.ops.length} onClick={confirm}>Sahi hai, save karo</button>
             </div>
           </div>
         )}
 
-        {q && (
-          <div className="card">
-            <p style={{ fontSize: 18, fontWeight: 600 }}>{answerText(q)}</p>
-            {q.type === 'hisaab' && q.workerId && (
-              <a
-                className="btn btn-primary btn-block"
-                style={{ display: 'block', marginTop: 12, textDecoration: 'none' }}
-                href={whatsappLink(shareText(project, hisaabRows(project, { ...periodRange(q.period), workerId: q.workerId }), PERIOD_LABEL[q.period]))}
-                target="_blank" rel="noreferrer"
-              >
-                WhatsApp pe bhejo
-              </a>
-            )}
-            <button className="btn btn-soft btn-block" style={{ marginTop: 8 }} onClick={() => { onOpenHisaab({ workerId: q.workerId, period: q.period || 'week' }); onClose(); }}>
-              Poora hisaab dekho
-            </button>
-          </div>
-        )}
+        {q && (() => {
+          const a = answerFor(q);
+          const period = q.period || 'week';
+          return (
+            <div className="card" style={{ display: 'grid', gap: 10 }}>
+              <p style={{ fontSize: 18, fontWeight: 650, lineHeight: 1.45 }}>{a.text}</p>
+              {a.items && (
+                <ul className="answer-list">
+                  {a.items.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              )}
+              {a.share && (
+                <a
+                  className="btn btn-primary btn-block"
+                  href={whatsappLink(shareText(project, hisaabRows(project, { ...periodRange(period), workerId: q.workerId }), PERIOD_LABEL[period]))}
+                  target="_blank" rel="noreferrer"
+                >
+                  <MessageCircle size={18} /> WhatsApp pe bhejo
+                </a>
+              )}
+              {(a.share || q.period) && (
+                <button className="btn btn-soft btn-block" onClick={() => { onOpenHisaab({ workerId: q.workerId, period }); onClose(); }}>
+                  Poora hisaab dekho
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {result?.kind === 'unknown' && (
-          <div className="card">
-            <p><b>Samajh nahi aaya.</b> Aise boliye:</p>
-          </div>
+          <p className="warn"><TriangleAlert size={16} /> Samajh nahi aaya. Aise boliye:</p>
         )}
 
         {(!result || result.kind === 'unknown') && !listening && !thinking && (
-          <div className="examples">
-            {EXAMPLES.slice(0, 5).map((ex) => (
-              <button key={ex.text} className="example" onClick={() => { setText(ex.text); understand(ex.text); }}>
-                {ex.text}
-              </button>
-            ))}
+          <div style={{ display: 'grid', gap: 8 }}>
+            {!result && <span className="label">Aise bol sakte hain</span>}
+            <div className="examples">
+              {EXAMPLES.slice(0, 5).map((ex) => (
+                <button key={ex.text} className="example" onClick={() => { setText(ex.text); understand(ex.text); }}>
+                  {ex.text}
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </div>

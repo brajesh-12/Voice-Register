@@ -39,6 +39,11 @@ export function useStore() {
     applyOps: (ops) => updateActive((p) => applyOps(p, ops)),
     setStatus: (date, workerId, status) =>
       updateActive((p) => applyOps(p, [{ type: 'set', date, workerId, status }])),
+    setDay: (date, workerId, status, hours) =>
+      updateActive((p) => applyOps(p, [
+        { type: 'set', date, workerId, status },
+        ...(status === 'absent' ? [] : [{ type: 'overtime', date, workerId, hours }]),
+      ])),
     reset: () => setState(initial),
   };
 }
@@ -53,6 +58,14 @@ export function applyOps(p, ops) {
       }
     } else if (op.type === 'set') {
       (p.attendance[op.date] ||= {})[op.workerId] = op.status;
+      if (op.status === 'absent') delete p.overtime?.[op.date]?.[op.workerId];
+    } else if (op.type === 'overtime') {
+      const ot = ((p.overtime ||= {})[op.date] ||= {});
+      if (op.hours > 0) ot[op.workerId] = op.hours;
+      else delete ot[op.workerId];
+      // overtime means they came: mark present if nothing was marked yet
+      const day = (p.attendance[op.date] ||= {});
+      if (op.hours > 0 && (!day[op.workerId] || day[op.workerId] === 'absent')) day[op.workerId] = 'present';
     } else if (op.type === 'advance') {
       p.advances.push({ id: uid('a'), workerId: op.workerId, date: op.date, amount: op.amount });
     } else if (op.type === 'payment') {

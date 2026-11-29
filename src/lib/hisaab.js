@@ -8,6 +8,16 @@ export function dayStatus(project, date, workerId) {
   return project.attendance[date]?.[workerId] || null;
 }
 
+// Overtime: hours per worker per day. Paid per hour = daily wage ÷ 8 (an 8-hour day),
+// unless a worker has their own otRate.
+export const HOURS_PER_DAY = 8;
+export function otRate(worker) {
+  return worker.otRate || Math.round(worker.wage / HOURS_PER_DAY);
+}
+export function overtimeHours(project, date, workerId) {
+  return project.overtime?.[date]?.[workerId] || 0;
+}
+
 export function summaryForDay(project, date) {
   const day = project.attendance[date] || {};
   let present = 0, half = 0, absent = 0;
@@ -20,7 +30,8 @@ export function summaryForDay(project, date) {
   const advances = project.advances
     .filter((a) => a.date === date)
     .reduce((sum, a) => sum + a.amount, 0);
-  return { present, half, absent, total: project.workers.length, advances };
+  const overtime = Object.values(project.overtime?.[date] || {}).filter((h) => h > 0).length;
+  return { present, half, absent, total: project.workers.length, advances, overtime };
 }
 
 export function hisaabRows(project, { from, to, workerId }) {
@@ -30,17 +41,23 @@ export function hisaabRows(project, { from, to, workerId }) {
     : project.workers;
 
   return workers.map((w) => {
-    let present = 0, half = 0;
+    let present = 0, half = 0, absent = 0;
     for (const [date, day] of Object.entries(project.attendance)) {
       if (!inRange(date)) continue;
       if (day[w.id] === 'present') present++;
       if (day[w.id] === 'half') half++;
+      if (day[w.id] === 'absent') absent++;
+    }
+    let otHours = 0;
+    for (const [date, day] of Object.entries(project.overtime || {})) {
+      if (inRange(date)) otHours += day[w.id] || 0;
     }
     const days = present + half * 0.5;
-    const earned = days * w.wage;
+    const otPay = otHours * otRate(w);
+    const earned = days * w.wage + otPay;
     const advance = sumFor(project.advances, w.id, inRange);
     const paid = sumFor(project.payments, w.id, inRange);
-    return { worker: w, present, half, days, earned, advance, paid, due: earned - advance - paid };
+    return { worker: w, present, half, absent, days, otHours, otPay, earned, advance, paid, due: earned - advance - paid };
   });
 }
 
@@ -67,7 +84,9 @@ export function shareText(project, rows, periodLabel) {
   const lines = [`*${project.name}* — hisaab (${periodLabel})`, ''];
   for (const r of rows) {
     lines.push(
-      `${r.worker.name}: ${r.days} din × ${rupees(r.worker.wage)} = ${rupees(r.earned)}` +
+      `${r.worker.name}: ${r.days} din × ${rupees(r.worker.wage)}` +
+        (r.otHours ? ` + ${r.otHours} ghante OT` : '') +
+        ` = ${rupees(r.earned)}` +
         (r.advance ? `, advance ${rupees(r.advance)}` : '') +
         (r.paid ? `, diye ${rupees(r.paid)}` : '') +
         ` → *baaki ${rupees(r.due)}*`

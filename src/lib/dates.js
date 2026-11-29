@@ -34,10 +34,30 @@ export function monthStart(key) {
 export function periodRange(period, today = todayKey()) {
   if (period === 'week') return { from: weekStart(today), to: today };
   if (period === 'month') return { from: monthStart(today), to: today };
+  if (period === 'last_week') {
+    const start = addDays(weekStart(today), -7);
+    return { from: start, to: addDays(start, 6) };
+  }
+  if (period === 'last_month') {
+    const end = addDays(monthStart(today), -1);
+    return { from: monthStart(end), to: end };
+  }
   return { from: '0000-01-01', to: today };
 }
 
-export const PERIOD_LABEL = { week: 'Is hafte', month: 'Is mahine', all: 'Shuru se' };
+export const PERIOD_LABEL = {
+  week: 'Is hafte',
+  month: 'Is mahine',
+  last_week: 'Pichle hafte',
+  last_month: 'Pichle mahine',
+  all: 'Shuru se',
+};
+
+// "4 Nov"
+export function shortDate(key) {
+  const [y, m, d] = key.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
 
 export function prettyDate(key) {
   const [y, m, d] = key.split('-').map(Number);
@@ -46,4 +66,28 @@ export function prettyDate(key) {
     day: 'numeric',
     month: 'short',
   });
+}
+
+/* ---------- months (for past hisaab) ---------- */
+// "2026-11" style keys
+export function monthKey(dateKey = todayKey()) {
+  return dateKey.slice(0, 7);
+}
+
+export function addMonths(mk, n) {
+  const [y, m] = mk.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+// Whole month, but never past today
+export function monthRange(mk, today = todayKey()) {
+  const [y, m] = mk.split('-').map(Number);
+  const last = toKey(new Date(y, m, 0));
+  return { from: `${mk}-01`, to: last < today ? last : today };
+}
+
+export function monthLabel(mk) {
+  const [y, m] = mk.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 }
