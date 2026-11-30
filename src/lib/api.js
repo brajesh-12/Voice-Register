@@ -46,6 +46,7 @@ export async function understandText(text, project, status) {
       if (res.ok) {
         const result = await res.json();
         if (result.kind === 'open') return await askOpen(text, project);
+        if (result.kind === 'ops') return withSafetyNet(result, text, project);
         if (result.kind !== 'unknown') return result;
       }
     } catch { /* fall through to rules */ }
@@ -63,4 +64,16 @@ async function askOpen(question, project) {
   });
   if (!res.ok) throw new Error('ask_failed');
   return await res.json();
+}
+
+// "Ram aur Rakesh nahi aaye, baaki sab aaye": if the AI drops a name that
+// Basic mode clearly heard, add it back. A name is lost only if both miss it.
+function withSafetyNet(ai, text, project) {
+  const rules = parse(text, project);
+  const ruleDay = rules.kind === 'ops' && rules.ops.find((o) => o.type === 'all_except');
+  const aiDay = ai.ops.find((o) => o.type === 'all_except');
+  if (!ruleDay || !aiDay || ruleDay.date !== aiDay.date) return ai;
+  const absent = new Set([...aiDay.absent, ...ruleDay.absent]);
+  const half = new Set([...aiDay.half, ...ruleDay.half].filter((id) => !absent.has(id)));
+  return { ...ai, ops: ai.ops.map((o) => (o === aiDay ? { ...o, absent: [...absent], half: [...half] } : o)) };
 }

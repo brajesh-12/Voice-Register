@@ -6,6 +6,7 @@ import { Avatar, RegisterIllustration } from '../components/Art.jsx';
 import { rupees } from '../lib/hisaab.js';
 import { tutorial } from '../lib/examples.js';
 import { COMING_SOON, LANGUAGES, t } from '../lib/i18n.js';
+import { numberWordsToDigits } from '../lib/numbers.js';
 
 /* ---------- 0. Language ---------- */
 // First screen. Each option is written in its own language so anyone can find theirs.
@@ -101,7 +102,7 @@ export function Setup({ status, onDone, onBack }) {
         <span className="label">{t('site_name')}</span>
         <div className="input-row">
           <input className="text-input" placeholder={t('site_placeholder')} value={site} onChange={(e) => setSite(e.target.value)} />
-          <MicButton status={status} label={t('say_site')} onPartial={setSite} onText={(txt) => setSite(titleCase(txt))} />
+          <MicButton status={status} label={t('say_site')} onPartial={setSite} onText={(txt) => setSite(titleCase(numberWordsToDigits(txt)))} />
         </div>
       </div>
 

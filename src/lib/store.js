@@ -61,8 +61,12 @@ export function useStore() {
       last.current = null;
       setState((s) => ({ ...s, projects: s.projects.map((p) => (p.id === before.id ? before : p)) }));
     },
-    updateWorker: (workerId, name, wage) =>
-      updateActive((p) => applyOps(p, [{ type: 'edit_worker', workerId, name, wage }])),
+    // from = 'YYYY-MM-DD' keeps older days at the old wage; from = null fixes every day
+    updateWorker: (workerId, name, wage, from = null) =>
+      updateActive((p) => applyOps(p, [
+        { type: 'edit_worker', workerId, name },
+        ...(wage ? [{ type: 'wage_change', workerId, wage, from }] : []),
+      ])),
     removeWorker: (workerId) => updateActive((p) => applyOps(p, [{ type: 'remove_worker', workerId }])),
     reset: () => setState((s) => ({ ...initial, lang: s.lang })), // keep the chosen language
   };
@@ -107,7 +111,18 @@ export function applyOps(p, ops) {
       p.workers.push({ id: uid('w'), name: op.name, wage: op.wage, aliases: [] });
     } else if (op.type === 'edit_worker') {
       const w = p.workers.find((x) => x.id === op.workerId);
-      if (w) { w.name = op.name; w.wage = op.wage; }
+      if (w && op.name) w.name = op.name;
+    } else if (op.type === 'wage_change') {
+      const w = p.workers.find((x) => x.id === op.workerId);
+      if (!w) continue;
+      if (!op.from) {
+        // a correction: every day at the new wage
+        w.wage = op.wage;
+        w.rateChanges = [];
+      } else {
+        const others = (w.rateChanges || []).filter((c) => c.from !== op.from);
+        w.rateChanges = [...others, { from: op.from, wage: op.wage }].sort((a, b) => a.from.localeCompare(b.from));
+      }
     } else if (op.type === 'remove_worker') {
       // removes the person and everything recorded for them
       const id = op.workerId;

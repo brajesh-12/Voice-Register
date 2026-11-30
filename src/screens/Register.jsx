@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Filter, Lightbulb, Mic, Minus, Pencil, Plus, Search, Timer, Trash2, Wallet, X } from 'lucide-react';
 import { Avatar } from '../components/Art.jsx';
-import { autoOtRate, dayStatus, HOURS_PER_DAY, otRate, otRateSource, overtimeHours, summaryForDay, rupees } from '../lib/hisaab.js';
-import { prettyDate, todayKey } from '../lib/dates.js';
+import { autoOtRate, dayStatus, HOURS_PER_DAY, otRate, otRateSource, overtimeHours, summaryForDay, rupees, upcomingRate, wageOn } from '../lib/hisaab.js';
+import { addDays, prettyDate, shortDate, todayKey } from '../lib/dates.js';
 import { examples } from '../lib/examples.js';
 import { hours as hoursText, t } from '../lib/i18n.js';
 
@@ -94,7 +94,8 @@ export default function Register({ project, date, onSetStatus, onSetDay, onSetOt
                 <span className="name">
                   <b>{w.name}</b>
                   <span>
-                    {t('wage_line', { amt: rupees(w.wage) })}{adv ? ` · ${t('adv_inline', { amt: rupees(adv) })}` : ''}
+                    {t('wage_line', { amt: rupees(wageOn(w, date)) })}{adv ? ` · ${t('adv_inline', { amt: rupees(adv) })}` : ''}
+                    {upcomingRate(w, date) && <span className="ot-tag">{t('wage_next', { amt: rupees(upcomingRate(w, date).wage), date: shortDate(upcomingRate(w, date).from) })}</span>}
                     {ot > 0 && <span className="ot-tag"><Timer size={12} /> {ot}h OT</span>}
                   </span>
                 </span>
@@ -141,7 +142,8 @@ function DaySheet({ project, worker, date, status, hours, advances, onSave, onSe
   const [h, setH] = useState(status === 'present' || !status ? hours : 0);
   const [editRate, setEditRate] = useState(false);
   const [rateText, setRateText] = useState('');
-  const rate = otRate(worker, project);
+  const wage = wageOn(worker, date);
+  const rate = otRate(worker, project, date);
   const source = otRateSource(worker, project);
   const canOt = st === 'present';
   const step = (d) => setH((x) => Math.max(0, Math.min(16, x + d)));
@@ -161,9 +163,9 @@ function DaySheet({ project, worker, date, status, hours, advances, onSave, onSe
         <div className="row spread">
           <div className="row">
             <Avatar name={worker.name} />
-            <div><h2>{worker.name}</h2><p className="small muted">{prettyDate(date)} · {t('wage_line', { amt: rupees(worker.wage) })}</p></div>
+            <div><h2>{worker.name}</h2><p className="small muted">{prettyDate(date)} · {t('wage_line', { amt: rupees(wage) })}</p></div>
           </div>
-          <button className="icon-btn" style={{ marginLeft: 'auto' }} aria-label={t('edit_worker')} onClick={() => setPerson(person ? null : { name: worker.name, wage: String(worker.wage) })}>
+          <button className="icon-btn" style={{ marginLeft: 'auto' }} aria-label={t('edit_worker')} onClick={() => setPerson(person ? null : { name: worker.name, wage: String(wageOn(worker)), from: todayKey(), fixAll: false })}>
             <Pencil size={16} />
           </button>
           <button className="icon-btn" onClick={onClose} aria-label={t('close')}><X size={18} /></button>
@@ -181,13 +183,33 @@ function DaySheet({ project, worker, date, status, hours, advances, onSave, onSe
                 <input className="text-input" inputMode="numeric" value={person.wage} onChange={(e) => setPerson({ ...person, wage: e.target.value.replace(/[^\d]/g, '') })} />
               </label>
             </div>
-            {Number(person.wage) !== worker.wage && <p className="small muted">{t('wage_note')}</p>}
+            {Number(person.wage) > 0 && Number(person.wage) !== wageOn(worker) && (
+              <div style={{ display: 'grid', gap: 8 }}>
+                {!person.fixAll && (
+                  <label style={{ display: 'grid', gap: 4 }}>
+                    <span className="small muted">{t('wage_from')}</span>
+                    <input className="text-input" type="date" value={person.from} onChange={(e) => e.target.value && setPerson({ ...person, from: e.target.value })} />
+                  </label>
+                )}
+                <label className="check">
+                  <input type="checkbox" checked={person.fixAll} onChange={(e) => setPerson({ ...person, fixAll: e.target.checked })} />
+                  <span className="small">{t('wage_fix_all')}</span>
+                </label>
+                <p className="small muted">
+                  {person.fixAll ? t('wage_fix_note') : t('wage_from_note', { date: shortDate(person.from), old: rupees(wageOn(worker, addDays(person.from, -1))) })}
+                </p>
+              </div>
+            )}
             <div className="row spread">
               <button className="btn btn-ghost danger" onClick={() => { if (window.confirm(t('remove_confirm', { name: worker.name }))) onRemoveWorker(worker.id); }}>
                 <Trash2 size={16} /> {t('remove_worker')}
               </button>
               <button className="btn btn-soft" disabled={!person.name.trim() || !Number(person.wage)}
-                onClick={() => { onEditWorker(worker.id, person.name.trim(), Number(person.wage)); setPerson(null); }}>
+                onClick={() => {
+                  const changed = Number(person.wage) !== wageOn(worker);
+                  onEditWorker(worker.id, person.name.trim(), changed ? Number(person.wage) : null, person.fixAll ? null : person.from);
+                  setPerson(null);
+                }}>
                 {t('save')}
               </button>
             </div>
@@ -229,7 +251,7 @@ function DaySheet({ project, worker, date, status, hours, advances, onSave, onSe
             </div>
             <div className="row spread">
               <button className="btn btn-ghost" onClick={() => { onSetRate(source === 'site' ? 'site' : 'worker', worker.id, null); setEditRate(false); }} disabled={source === 'auto'}>
-                {t('back_auto', { amt: rupees(autoOtRate(worker)) })}
+                {t('back_auto', { amt: rupees(autoOtRate(worker, date)) })}
               </button>
               <button className="btn btn-ghost" onClick={() => setEditRate(false)}>{t('cancel')}</button>
             </div>

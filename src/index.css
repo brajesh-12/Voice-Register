@@ -448,3 +448,5 @@ a.btn.disabled { pointer-events: none; opacity: 0.5; }
 .toast button { color: #9fc0ff; font-weight: 700; padding: 10px 12px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
 .btn.danger { color: #c0262d; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); }

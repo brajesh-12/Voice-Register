@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import { listen, record, recordingSupported, speechSupported } from '../lib/speech.js';
 import { transcribeAudio } from '../lib/api.js';
@@ -10,6 +10,8 @@ export default function MicButton({ status, onText, onPartial, names = [], label
   const [state, setState] = useState('idle'); // idle | listening | thinking
   const stopRef = useRef(null);
   const useAi = Boolean(status?.stt) && recordingSupported;
+  // leaving the screen while listening: throw the recording away
+  useEffect(() => () => stopRef.current?.(true), []);
   if (!useAi && !speechSupported) return null;
 
   const start = () => {
@@ -26,6 +28,7 @@ export default function MicButton({ status, onText, onPartial, names = [], label
           } catch { /* keep what was typed */ }
           setState('idle');
         },
+        onSilent: () => setState('idle'),
         onError: () => setState('idle'),
       }).then((stop) => { stopRef.current = stop; });
     } else {

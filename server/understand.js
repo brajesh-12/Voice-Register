@@ -18,9 +18,12 @@ Allowed ops:
 - {"type":"set","date":"YYYY-MM-DD","workerId":"id","status":"present|absent|half"}
 - {"type":"advance","date":"YYYY-MM-DD","workerId":"id","amount":number}   // advance / udhaar taken
 - {"type":"payment","date":"YYYY-MM-DD","workerId":"id","amount":number}   // wages paid ("ko 3000 de diye")
-- {"type":"add_worker","name":"Name","wage":number}                       // new labour with daily wage
+- {"type":"add_worker","name":"Name","wage":number}                       // new labour joining, with daily wage: "naya/nayi/naye labour aaya/aayi, Kishan, 600 dihadi", "new worker Kishan 650 per day". A new person is NOT in WORKERS and is NOT an unknown name; "aaya" here does not mean attendance
+- {"type":"wage_change","workerId":"id","wage":number,"from":"YYYY-MM-DD"}  // an EXISTING worker's daily wage changes from a date: "Ram ki dihadi 1 December se 750", "agle mahine se 800" (from = first day of next month), "aaj se" (from = today). Older days keep the old wage.
 - {"type":"overtime","date":"YYYY-MM-DD","workerId":"id","hours":number}  // extra hours after a FULL day ("2 ghante overtime"); never with half day
 One sentence can produce several ops. "aadha din" = half. "kal" = yesterday. Default date is TODAY.
+Past tense does NOT mean yesterday: "nahi aaye the", "aaya tha", "diye the" still mean TODAY unless the sentence says kal / yesterday / a date.
+Questions about everyone ("kitne logon ne overtime kiya", "sabka advance") have no workerId: use type "who" with the right status, or "total_due".
 A correction like "galti se present laga, X nahi aaya tha" is a "set" with the corrected status.
 
 Shape for questions:
@@ -72,12 +75,43 @@ const DEFAULT_PERIOD = { due: 'week', total_due: 'week', advance: 'all' };
 const isDate = (d) => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 const money = (n) => Number.isFinite(Number(n)) && Number(n) > 0 && Number(n) < 10_000_000;
 
+// kal / yesterday / parso / a date / weekday — words that move an entry off today
+const SAYS_A_DAY = /(\bkal\b|kal\s|yesterday|\bparso|tarikh|tareekh|\bdate\b|कल|परसों|तारीख|\d{1,2}\s*(st|nd|rd|th)?\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|tarikh|तारीख)|monday|tuesday|wednesday|thursday|friday|saturday|somvar|mangalvar|budhvar|guruvar|shukravar|shanivar|ravivar|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार)/i;
+
 export async function understand(text, workers, today) {
-  const list = workers.map((w) => `${w.id}: ${w.name}${w.aliases?.length ? ` (also: ${w.aliases.join(', ')})` : ''}`).join('\n');
+  // The model sees short ids (w1, w2…): long random ids get copied wrongly.
+  const short = workers.map((w, i) => ({ ...w, id: `w${i + 1}`, realId: w.id }));
+  const list = short.map((w) => `${w.id}: ${w.name}${w.aliases?.length ? ` (also: ${w.aliases.join(', ')})` : ''}`).join('\n');
   const yesterday = shiftDay(today, -1);
-  const user = `TODAY: ${today}\nYESTERDAY: ${yesterday}\nWORKERS:\n${list || '(none yet)'}\n\nSENTENCE: ${text}`;
+  const [y, m] = today.split('-').map(Number);
+  const nextMonth = `${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01`;
+  const user = `TODAY: ${today}\nYESTERDAY: ${yesterday}\nTOMORROW: ${shiftDay(today, 1)}\nNEXT MONTH STARTS: ${nextMonth}\nWORKERS:\n${list || '(none yet)'}\n\nSENTENCE: ${text}`;
   const raw = await chatJSON(SYSTEM, user);
-  return validate(raw, workers, today);
+  console.log(`[AI] "${text}" → ${JSON.stringify(raw)}`);
+  const result = validate(toRealIds(raw, short), workers, today);
+  // Safety: only move away from today if the sentence names another day
+  if (result.kind === 'ops' && !SAYS_A_DAY.test(text)) {
+    result.ops = result.ops.map((o) => (o.date && o.date !== today ? { ...o, date: today } : o));
+  }
+  return result;
+}
+
+// w3 → real id. Also accepts a worker's name, in case the model writes names.
+function toRealIds(value, short) {
+  const byKey = new Map();
+  for (const w of short) {
+    byKey.set(w.id.toLowerCase(), w.realId);
+    byKey.set(w.realId.toLowerCase(), w.realId);
+    byKey.set(w.name.toLowerCase(), w.realId);
+  }
+  const walk = (v, key) => {
+    if (Array.isArray(v)) return v.map((x) => walk(x, key));
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k)]));
+    // only id fields are mapped (workerId, absent, half, options)
+    if (typeof v === 'string' && ['workerId', 'absent', 'half', 'options'].includes(key)) return byKey.get(v.trim().toLowerCase()) || v;
+    return v;
+  };
+  return walk(value);
 }
 
 export function validate(raw, workers, today) {
@@ -85,8 +119,16 @@ export function validate(raw, workers, today) {
   const okId = (id) => ids.has(id);
   const date = (d) => (isDate(d) ? d : today);
 
-  if (raw?.kind === 'query' && QUERY.has(raw.query?.type)) {
-    const q = raw.query;
+  if (raw?.kind === 'query' && !QUERY.has(raw.query?.type)) return { kind: 'open', source: 'ai' };
+  if (raw?.kind === 'query') {
+    const q = { ...raw.query };
+    // A per-person question asked about everyone → the "who" answer for the whole team
+    if (!okId(q.workerId)) {
+      const asWho = { overtime: 'overtime', advance: 'advance', days: 'present', dates_status: q.status };
+      if (asWho[q.type]) { q.status = asWho[q.type]; q.type = 'who'; if (!PERIOD.has(q.period)) q.period = 'month'; }
+      else if (q.type === 'due') q.type = 'total_due';
+      else if (['wage', 'when_advance', 'when_paid', 'last_seen'].includes(q.type)) return { kind: 'open', source: 'ai' };
+    }
     const query = {
       type: q.type,
       workerId: okId(q.workerId) ? q.workerId : null,
@@ -122,6 +164,8 @@ export function validate(raw, workers, today) {
         ops.push({ type: op.type, date: date(op.date), workerId: op.workerId, amount: Math.round(Number(op.amount)) });
       } else if (op?.type === 'overtime' && okId(op.workerId) && Number(op.hours) > 0 && Number(op.hours) <= 16) {
         ops.push({ type: 'overtime', date: date(op.date), workerId: op.workerId, hours: Math.round(Number(op.hours) * 2) / 2 });
+      } else if (op?.type === 'wage_change' && okId(op.workerId) && money(op.wage) && isDate(op.from)) {
+        ops.push({ type: 'wage_change', workerId: op.workerId, wage: Math.round(Number(op.wage)), from: op.from });
       } else if (op?.type === 'add_worker' && typeof op.name === 'string' && op.name.trim() && money(op.wage)) {
         ops.push({ type: 'add_worker', name: op.name.trim(), wage: Math.round(Number(op.wage)) });
       }

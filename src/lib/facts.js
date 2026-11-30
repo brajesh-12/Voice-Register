@@ -3,7 +3,7 @@
 // Every number here is calculated by our own code (hisaab.js). The AI only
 // reads these tables to find the answer; it never adds up wages itself.
 
-import { hisaabRows, otRate } from './hisaab.js';
+import { hisaabRows, otRate, wageOn } from './hisaab.js';
 import { addDays, monthKey, monthRange, periodRange, todayKey, weekStart } from './dates.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -31,7 +31,10 @@ export function buildFacts(project) {
   out.push(`SITE: ${project.name}`);
   out.push(`TODAY: ${today} (${dayName(today)}). Weeks start on Monday (this week started ${weekStart(today)}).`);
   out.push('WORKERS (name: daily wage ₹, overtime ₹ per hour):');
-  for (const w of project.workers) out.push(`- ${w.name}: ₹${w.wage}/day, overtime ₹${otRate(w, project)}/hour`);
+  for (const w of project.workers) {
+    const history = (w.rateChanges || []).map((c) => `₹${c.wage} from ${c.from}`).join(', ');
+    out.push(`- ${w.name}: ₹${wageOn(w)}/day today, overtime ₹${otRate(w, project)}/hour` + (history ? ` (started at ₹${w.wage}; changes: ${history}; each day is paid at the rate of that day)` : ''));
+  }
 
   // Per-period statements. Columns are the same everywhere.
   const head = 'name | full days | half days | absent days | days counted | overtime hours | overtime ₹ | earned ₹ | advance ₹ | paid ₹ | due ₹';

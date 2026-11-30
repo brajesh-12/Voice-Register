@@ -3,7 +3,7 @@
 // WHAT is being asked; the numbers always come from here.
 // Each sentence is written in English, Hinglish and Hindi: L(en, hinglish, hi).
 
-import { hisaabRows, otRate, rupees, summaryForDay, totals } from './hisaab.js';
+import { hisaabRows, otRate, rateText, rupees, summaryForDay, totals, upcomingRate, wageOn } from './hisaab.js';
 import { periodRange, PERIOD_LABEL, prettyDate, shortDate, todayKey, addDays } from './dates.js';
 import { getLanguage, hours as hrs } from './i18n.js';
 
@@ -39,7 +39,7 @@ export function answer(q, project) {
   switch (q.type) {
     case 'due':
       return {
-        text: `${n}: ${days(row.days)} × ${rupees(worker.wage)}` +
+        text: `${n}: ${rateText(row)}` +
           (row.otHours ? ` + ${hrs(row.otHours)} OT` : '') +
           ` = ${rupees(row.earned)}` +
           (row.advance ? L(`, advance ${rupees(row.advance)}`, `, advance ${rupees(row.advance)}`, `, एडवांस ${rupees(row.advance)}`) : '') +
@@ -84,8 +84,10 @@ export function answer(q, project) {
     }
 
     case 'wage': {
-      const w = rupees(worker.wage), r = rupees(otRate(worker, project));
-      return { text: L(`${n}'s daily wage is ${w}. Overtime ${r} per hour.`, `${n} ki dihadi ${w} hai. Overtime ${r} per ghanta.`, `${n} की दिहाड़ी ${w} है। ओवरटाइम ${r} प्रति घंटा।`) };
+      const w = rupees(wageOn(worker)), r = rupees(otRate(worker, project));
+      const next = upcomingRate(worker);
+      const later = next ? L(` From ${shortDate(next.from)}: ${rupees(next.wage)}.`, ` ${shortDate(next.from)} se ${rupees(next.wage)}.`, ` ${shortDate(next.from)} से ${rupees(next.wage)}।`) : '';
+      return { text: L(`${n}'s daily wage is ${w}. Overtime ${r} per hour.`, `${n} ki dihadi ${w} hai. Overtime ${r} per ghanta.`, `${n} की दिहाड़ी ${w} है। ओवरटाइम ${r} प्रति घंटा।`) + later };
     }
 
     case 'count': {

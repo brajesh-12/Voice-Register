@@ -132,6 +132,7 @@ const is = {
   hisaab: (t) => /^(hisab|hisaba|hisabh|statement|account|accounts)$/.test(t),
   howMuch: (t) => /^(kitna|kitne|kitni|kitana|kitane|hov)$/.test(t),
   people: (t) => /^(log|logo|logon|people)$/.test(t),
+  attendance: (t) => /^(hazri|haziri|hajri|haazri|attendance|hajiri)$/.test(t),
   week: (t) => /(hafte|hafta|hapte)/.test(t) || /^(vik|viks|vikly)$/.test(t),
   month: (t) => /(mahine|mahina|month)/.test(t),
   yesterday: (t) => t === 'kal' || t === 'yesterday',
@@ -190,12 +191,65 @@ export function matchWorker(token, workers) {
   return null;
 }
 
+/* ---------- wage changes ---------- */
+// Month names as heard (English and Hindi, after norm()): the number before them is the day.
+const MONTH_NAMES = [/^jan/, /^(feb|farv)/, /^mar/, /^(apr|apra)/, /^(may|mai|mei)$/, /^(jun)/, /^(jul)/, /^(aug|agas)/, /^(sep|sitam|sitan)/, /^(oct|aktu|aktub|aktoo)/, /^(nov|navam|navan)/, /^(dec|disam|disan|disem)/];
+const monthOf = (t) => MONTH_NAMES.findIndex((re) => re.test(t));
+
+function wageChangeFrom({ tokens, ns, has, found }) {
+  if (!has(is.wage) || found.length !== 1) return null;
+  if (has(is.howMuch) || has(is.when) || has(is.who)) return null; // that's a question
+  const today = todayKey();
+  const [y, m, d] = today.split('-').map(Number);
+  const pad = (n) => String(n).padStart(2, '0');
+  let from = today;
+  let dateTokens = new Set();
+
+  ns.forEach((t, i) => {
+    const next = ns[i + 1] || '';
+    if (/^(kal|tomorrov)$/.test(t) && !has(is.previous)) from = addDays(today, 1);
+    if (/^(parso)$/.test(t)) from = addDays(today, 2);
+    if (/^(agle|agla|agli|next)$/.test(t) && is.month(next)) from = `${m === 12 ? y + 1 : y}-${pad(m === 12 ? 1 : m + 1)}-01`;
+    if (/^(agle|agla|agli|next)$/.test(t) && is.week(next)) {
+      const dow = new Date(y, m - 1, d).getDay();
+      from = addDays(today, ((8 - dow) % 7) || 7);
+    }
+    // "1 December", "15 tarikh", "1st Dec"
+    const day = Number(tokens[i].raw.replace(/(st|nd|rd|th)$/i, ''));
+    if (Number.isInteger(day) && day >= 1 && day <= 31) {
+      const month = monthOf(next);
+      if (month >= 0 || /^(tarik|tarikh|tarekh|tarik)$/.test(next)) {
+        let mm = month >= 0 ? month + 1 : m;
+        let yy = y;
+        if (month < 0 && day < d) { mm = m === 12 ? 1 : m + 1; if (m === 12) yy++; } // "5 tarikh se" = next 5th
+        if (month >= 0 && mm < m) yy++;
+        from = `${yy}-${pad(mm)}-${pad(day)}`;
+        dateTokens.add(i);
+      }
+    }
+  });
+
+  // the wage: a number that isn't the day of a date
+  const wage = tokens.map((t, i) => (dateTokens.has(i) ? 0 : Number(t.raw.replace(/[^\d]/g, '')) || 0)).find((n) => n >= 50 && n <= 100000);
+  if (!wage) return null;
+  return { type: 'wage_change', workerId: found[0].id, wage, from };
+}
+
 /* ---------- main parser ---------- */
 export function parse(text, project) {
   const tokens = tokenize(text);
   if (!tokens.length) return { kind: 'unknown' };
   const ns = tokens.map((t) => t.n);
   const has = (test) => ns.some(test);
+
+  // "Nayi labour aayi, Kishan, 600 dihadi" / "New worker Kishan 650 per day"
+  // A new person isn't in the register yet, so this is checked before attendance.
+  const saysNew = ns.some((t, i) => /^(naya|naye|nayi|nae|nev|jodo|add)$/.test(t)
+    || (t === 'nai' && /^(labour|lebar|mazdur|admi|banda|vorker|karigar)$/.test(ns[i + 1] || '')));
+  if (saysNew && tokens.some((t) => /\d/.test(t.raw))) {
+    const list = parseWorkerList(text, project.workers);
+    if (list.length) return { kind: 'ops', ops: list.map((w) => ({ type: 'add_worker', ...w })), ambiguous: [] };
+  }
   const date = has(is.yesterday) ? addDays(todayKey(), -1) : todayKey();
   const previous = has(is.previous);
   const period = has(is.month) ? (previous ? 'last_month' : 'month')
@@ -212,6 +266,10 @@ export function parse(text, project) {
     else if (m?.options) ambiguous.push({ heard: t.raw, options: m.options });
   });
   const firstName = found[0]?.id || null;
+
+  /* wage change: "Ram ki dihadi 1 December se 750", "From next month Ram's wage is 800" */
+  const wageChange = wageChangeFrom({ tokens, ns, has, found });
+  if (wageChange) return { kind: 'ops', ops: [wageChange], ambiguous };
 
   /* questions */
   const q = questionFrom({ has, ns, firstName, period, date, tokens });
@@ -285,7 +343,7 @@ export function parse(text, project) {
 
 // "Ramesh 700, Suresh 650, Mohan aur Pappu 600 roz" → [{name, wage}, ...]
 export function parseWorkerList(text, existing = []) {
-  const skip = /^(aur|and|roz|roj|rupaye|rupay|rs|din|ka|ki|ke|har|naya|nae|nev|labour|lebar|mazdur|aya|hai|add|karo|jodo|vale|per|day|daily|vorker|vorkers|a|at|of|rupes|vage)$/;
+  const skip = /^(aur|and|roz|roj|rozana|rupaye|rupay|rs|din|ka|ki|ke|har|naya|naye|nayi|nae|nai|nev|labour|lebar|mazdur|admi|banda|karigar|aya|aye|ayi|ai|hai|hain|he|add|karo|jodo|vale|vali|per|day|daily|vorker|vorkers|a|an|at|of|is|the|rupes|vage|dihadi|dehadi|diadi|salary|pagar|nam|name|named|uska|iska|uski|iski|usko|came|joined|join|has|from|today|aj|se|ko|lo|le|lena|rakho|rakh|ek|do|tin)$/;
   const out = [];
   let pending = [];
   for (const t of tokenize(text)) {
@@ -312,6 +370,11 @@ function questionFrom({ has, ns, firstName, period, date, tokens }) {
   if (!asking) return null;
   const onDay = has(is.today) || has(is.yesterday);
   const worker = firstName;
+  // "kitne logon ka overtime hai" with no day or period named → this month, not just today
+  const span = (fallback) => (period && !onDay ? { period } : onDay ? { date } : fallback === 'month' ? { period: 'month' } : { date });
+
+  // "Aaj ki haazri batao" → how many came
+  if (has(is.attendance) && !worker && !has(is.hisaab)) return { type: 'count', date };
 
   if (has(is.hisaab)) return { type: 'hisaab', workerId: worker, period: period || 'month' };
 
@@ -329,7 +392,7 @@ function questionFrom({ has, ns, firstName, period, date, tokens }) {
       : has(is.overtime) ? 'overtime'
       : has(is.advance) ? 'advance'
       : has(is.due) ? 'due'
-      : has(is.days) || has(is.arrive) ? 'days'
+      : has(is.days) || has(is.arrive) || has((t) => /^(kam|kaam|vork|vorked)$/.test(t)) ? 'days'
       : 'due';
     return { type: 'top', metric, period: period || 'month' };
   }
@@ -342,16 +405,20 @@ function questionFrom({ has, ns, firstName, period, date, tokens }) {
       : has(is.due) ? 'due'
       : 'present';
     // a day ("aaj", "kal") unless a week/month was named
-    return period && !onDay ? { type: 'who', status, period } : { type: 'who', status, date };
+    return { type: 'who', status, ...span(['overtime', 'advance', 'due'].includes(status) ? 'month' : 'day') };
   }
 
   if (has(is.howMuch) || has(is.who)) {
     if (has(is.overtime) || has(is.hours)) {
       return worker ? { type: 'overtime', workerId: worker, period: period || 'month' }
-        : { type: 'who', status: 'overtime', ...(period && !onDay ? { period } : { date }) };
+        : { type: 'who', status: 'overtime', ...span('month') };
     }
     if (has(is.wage)) return { type: 'wage', workerId: worker };
-    if (has(is.advance)) return { type: 'advance', workerId: worker, period: period || 'all' };
+    if (has(is.advance)) {
+      return worker ? { type: 'advance', workerId: worker, period: period || 'all' } : { type: 'who', status: 'advance', ...span('month') };
+    }
+    // "Mohan is hafte kitne din nahi aaya" → the days he was absent
+    if (worker && (has(is.not) || has(is.leave))) return { type: 'dates_status', status: 'absent', workerId: worker, period: period || 'month' };
     if (has(is.days) || (worker && has(is.arrive))) {
       if (!worker) return { type: 'count', date };
       return { type: 'days', workerId: worker, period: period || 'month' };

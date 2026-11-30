@@ -3,10 +3,10 @@ import { listen, record, recordingSupported, speak, speechSupported } from '../l
 import { transcribeAudio, understandText } from '../lib/api.js';
 import { hisaabRows, otRate, rupees, shareText, whatsappLink } from '../lib/hisaab.js';
 import { answer } from '../lib/answers.js';
-import { periodRange, PERIOD_LABEL, prettyDate } from '../lib/dates.js';
+import { periodRange, PERIOD_LABEL, prettyDate, shortDate } from '../lib/dates.js';
 import { examples } from '../lib/examples.js';
 import { hours, t as tr } from '../lib/i18n.js';
-import { CircleCheck, CircleX, Clock3, HandCoins, MessageCircle, Mic, Sparkles, Square, Timer, TriangleAlert, UserPlus, Wallet, X } from 'lucide-react';
+import { CircleCheck, CircleX, Clock3, HandCoins, IndianRupee, MessageCircle, Mic, Sparkles, Square, Timer, TriangleAlert, UserPlus, Wallet, X } from 'lucide-react';
 
 // The core voice flow: listen → understand → confirm (or answer).
 export default function VoiceSheet({ project, status, initialText = '', onApply, onOpenHisaab, onClose }) {
@@ -37,7 +37,7 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
 
   useEffect(() => {
     if (initialText) understand(initialText);
-    return () => stopRef.current?.();
+    return () => stopRef.current?.(true); // closed: throw away any half-recorded audio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -62,6 +62,7 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
             setThinking(false);
           }
         },
+        onSilent: () => { setListening(false); setError(tr('vs_no_voice')); },
         onError: (msg) => { setListening(false); setError(msg); },
       }).then((stop) => { stopRef.current = stop; });
       return;
@@ -94,9 +95,10 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
     if (op.type === 'advance') return [[Wallet, 'accent', tr('op_advance', { name: name(op.workerId), amt: rupees(op.amount) })]];
     if (op.type === 'payment') return [[HandCoins, 'accent', tr('op_payment', { name: name(op.workerId), amt: rupees(op.amount) })]];
     if (op.type === 'add_worker') return [[UserPlus, 'accent', tr('op_add_worker', { name: op.name, amt: rupees(op.wage) })]];
+    if (op.type === 'wage_change') return [[IndianRupee, 'accent', tr('op_wage_change', { name: name(op.workerId), amt: rupees(op.wage), date: op.from ? shortDate(op.from) : '—' })]];
     if (op.type === 'overtime') {
       const w = project.workers.find((x) => x.id === op.workerId);
-      return [[Timer, 'accent', tr('op_overtime', { name: name(op.workerId), h: hours(op.hours), amt: rupees(op.hours * otRate(w, project)) })]];
+      return [[Timer, 'accent', tr('op_overtime', { name: name(op.workerId), h: hours(op.hours), amt: rupees(op.hours * otRate(w, project, op.date)) })]];
     }
     return [];
   }
@@ -160,7 +162,7 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
         {result?.kind === 'ops' && (
           <div className="card">
             <p className="small muted" style={{ marginBottom: 4 }}>
-              {date ? prettyDate(date) : ''} · {tr('vs_check')}{result.source === 'ai' ? ' · AI' : ''}
+              {date ? `${prettyDate(date)} · ` : ''}{tr('vs_check')}{result.source === 'ai' ? ' · AI' : ''}
             </p>
             {result.ops.flatMap(opLine).map(([Icon, tone, line], i) => (
               <div className="op" key={i}><span className={`op-icon ${tone}`}><Icon size={18} /></span><span>{line}</span></div>

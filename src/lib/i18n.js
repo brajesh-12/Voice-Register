@@ -240,7 +240,15 @@ const STRINGS = {
   edit_worker: { en: 'Edit name or wage', hinglish: 'Naam ya dihadi badlo', hi: 'नाम या दिहाड़ी बदलो' },
   remove_worker: { en: 'Remove from register', hinglish: 'Register se hatao', hi: 'रजिस्टर से हटाओ' },
   remove_confirm: { en: 'Remove {name}? Their attendance and payments will be deleted too.', hinglish: '{name} ko hatayein? Unki haazri aur paise ka record bhi mit jayega.', hi: '{name} को हटाएँ? उनकी हाज़िरी और पैसों का रिकॉर्ड भी मिट जाएगा।' },
-  wage_note: { en: 'A new wage changes all of their accounts.', hinglish: 'Nayi dihadi se unka poora hisaab badlega.', hi: 'नई दिहाड़ी से उनका पूरा हिसाब बदलेगा।' },
+
+  /* wage changes */
+  days_x: { en: '{days} days × {wage}', hinglish: '{days} din × {wage}', hi: '{days} दिन × {wage}' },
+  wage_from: { en: 'From', hinglish: 'Kab se', hi: 'कब से' },
+  wage_fix_all: { en: 'It was a mistake: fix all past days too', hinglish: 'Galti thi: purane din bhi sudhaaro', hi: 'गलती थी: पुराने दिन भी सुधारो' },
+  wage_from_note: { en: 'Days before {date} stay at {old}.', hinglish: '{date} se pehle ke din {old} pe hi rahenge.', hi: '{date} से पहले के दिन {old} पर ही रहेंगे।' },
+  wage_fix_note: { en: 'All of their days will be counted at the new wage.', hinglish: 'Unke saare din nayi dihadi se gine jayenge.', hi: 'उनके सारे दिन नई दिहाड़ी से गिने जाएँगे।' },
+  wage_next: { en: '{amt} from {date}', hinglish: '{date} se {amt}', hi: '{date} से {amt}' },
+  op_wage_change: { en: '{name}: daily wage {amt} from {date}', hinglish: '{name}: {date} se dihadi {amt}', hi: '{name}: {date} से दिहाड़ी {amt}' },
 
   /* periods */
   per_week: { en: 'This week', hinglish: 'Is hafte', hi: 'इस हफ़्ते' },
