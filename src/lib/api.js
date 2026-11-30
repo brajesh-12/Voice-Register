@@ -3,6 +3,7 @@
 import { parse } from './rules.js';
 import { todayKey } from './dates.js';
 import { getLanguage } from './i18n.js';
+import { buildFacts } from './facts.js';
 
 export async function getStatus() {
   try {
@@ -44,9 +45,22 @@ export async function understandText(text, project, status) {
       });
       if (res.ok) {
         const result = await res.json();
+        if (result.kind === 'open') return await askOpen(text, project);
         if (result.kind !== 'unknown') return result;
       }
     } catch { /* fall through to rules */ }
   }
   return { ...parse(text, project), source: 'rules' };
+}
+
+// A question that none of our fixed answers cover: send the question plus the
+// tables our code has calculated, and let the AI find the answer in them.
+async function askOpen(question, project) {
+  const res = await fetch('/api/ask', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, facts: buildFacts(project), lang: getLanguage() }),
+  });
+  if (!res.ok) throw new Error('ask_failed');
+  return await res.json();
 }

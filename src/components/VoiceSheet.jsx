@@ -6,7 +6,7 @@ import { answer } from '../lib/answers.js';
 import { periodRange, PERIOD_LABEL, prettyDate } from '../lib/dates.js';
 import { examples } from '../lib/examples.js';
 import { hours, t as tr } from '../lib/i18n.js';
-import { CircleCheck, CircleX, Clock3, HandCoins, MessageCircle, Mic, Square, Timer, TriangleAlert, UserPlus, Wallet, X } from 'lucide-react';
+import { CircleCheck, CircleX, Clock3, HandCoins, MessageCircle, Mic, Sparkles, Square, Timer, TriangleAlert, UserPlus, Wallet, X } from 'lucide-react';
 
 // The core voice flow: listen → understand → confirm (or answer).
 export default function VoiceSheet({ project, status, initialText = '', onApply, onOpenHisaab, onClose }) {
@@ -27,6 +27,12 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
     setThinking(false);
     setResult(r);
     if (r.kind === 'query') speak(answer(r.query, project).text);
+    if (r.kind === 'open') speak(r.text);
+    // Money is read back before saving, so a mis-heard amount is caught by ear
+    if (r.kind === 'ops') {
+      const money = r.ops.filter((o) => o.type === 'advance' || o.type === 'payment');
+      if (money.length) speak(`${money.flatMap(opLine).map((l) => l[2]).join('. ')}. ${tr('is_it_right')}`);
+    }
   };
 
   useEffect(() => {
@@ -104,7 +110,7 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
 
   const q = result?.kind === 'query' ? result.query : null;
   const date = result?.ops?.[0]?.date;
-  const title = listening ? tr('vs_listening') : thinking ? tr('vs_thinking') : result?.kind === 'query' ? tr('vs_answer') : result?.kind === 'ops' ? tr('vs_understood') : tr('vs_speak');
+  const title = listening ? tr('vs_listening') : thinking ? tr('vs_thinking') : ['query', 'open'].includes(result?.kind) ? tr('vs_answer') : result?.kind === 'ops' ? tr('vs_understood') : tr('vs_speak');
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -200,6 +206,13 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
             </div>
           );
         })()}
+
+        {result?.kind === 'open' && (
+          <div className="card" style={{ display: 'grid', gap: 8 }}>
+            <p style={{ fontSize: 18, fontWeight: 650, lineHeight: 1.45 }}>{result.text}</p>
+            <p className="small muted row" style={{ gap: 6 }}><Sparkles size={14} /> {tr('vs_ai_answer')}</p>
+          </div>
+        )}
 
         {result?.kind === 'unknown' && (
           <p className="warn"><TriangleAlert size={16} /> {tr('vs_not_understood')}</p>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getStatus } from './lib/api.js';
 import { useStore } from './lib/store.js';
 import { sampleProject, emptyProject } from './lib/sample.js';
@@ -25,11 +25,34 @@ export default function App() {
   const [date, setDate] = useState(todayKey());
   const [month, setMonth] = useState(monthKey()); // hisaab month
   const [adding, setAdding] = useState(false);
+  // "Saved · Undo" after any change made by voice or in a sheet
+  const [toast, setToast] = useState(null);
+  const toastTimer = useRef(null);
+  const notify = (text) => {
+    setToast(text);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 6000);
+  };
+  const withUndo = (fn, text) => (...args) => { fn(...args); notify(text?.(...args) || t('toast_saved')); };
   const [pickMonth, setPickMonth] = useState(false);
   useEffect(() => { getStatus().then(setStatus); }, []);
   // every t() call below reads this; changing it re-renders the whole app
   setLanguage(state.lang);
-  useEffect(() => { document.documentElement.lang = state.lang === 'en' ? 'en' : 'hi'; }, [state.lang]);
+  // Hinglish is written in English letters, so only Hindi is marked as Hindi
+  useEffect(() => { document.documentElement.lang = state.lang === 'hi' ? 'hi' : 'en'; }, [state.lang]);
+  // A tab left open overnight: when the person comes back, move "today" forward
+  const today = useRef(todayKey());
+  useEffect(() => {
+    const check = () => {
+      const now = todayKey();
+      if (now === today.current) return;
+      setDate((d) => (d === today.current ? now : d));
+      today.current = now;
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    return () => { document.removeEventListener('visibilitychange', check); window.removeEventListener('focus', check); };
+  }, []);
 
   const startNew = () => setFlow('type');
 
@@ -114,12 +137,24 @@ export default function App() {
 
       <main className="screen">
         {tab === 'register' ? (
-          <Register project={active} date={date} onSetStatus={store.setStatus} onSetDay={store.setDay} onSetOtRate={store.setOtRate} onRemoveAdvance={store.removeAdvance} />
+          <Register
+            project={active} date={date} onSetStatus={store.setStatus} onSetOtRate={store.setOtRate}
+            onSetDay={withUndo(store.setDay)}
+            onRemoveAdvance={withUndo(store.removeAdvance)}
+            onEditWorker={withUndo(store.updateWorker)}
+            onRemoveWorker={withUndo(store.removeWorker, (id) => t('toast_removed', { name: active.workers.find((w) => w.id === id)?.name }))}
+          />
         ) : (
           <Hisaab project={active} filter={filter} setFilter={setFilter} month={month} />
         )}
       </main>
 
+      {toast && (
+        <div className="toast" role="status">
+          <span>{toast}</span>
+          <button onClick={() => { store.undo(); setToast(null); }}>{t('undo')}</button>
+        </div>
+      )}
       {tab === 'register' && (
         <button className="fab" onClick={() => setAdding(true)}><UserPlus size={20} /> {t('add')}</button>
       )}
@@ -136,7 +171,7 @@ export default function App() {
           project={active}
           status={status}
           initialText={voice.text}
-          onApply={store.applyOps}
+          onApply={withUndo(store.applyOps)}
           onOpenHisaab={(f) => {
             // the hisaab screen shows this week, a month, or one person's all-time account
             if (f.period === 'month') setMonth(monthKey());

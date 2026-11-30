@@ -1,6 +1,6 @@
 // App state: projects + UI flags, saved in localStorage for the prototype.
 // (The Express + Mongo backend replaces this in the next step.)
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { uid } from './sample.js';
 
 const KEY = 'voice-register-v1';
@@ -22,11 +22,17 @@ export function useStore() {
   }, [state]);
 
   const active = state.projects.find((p) => p.id === state.activeId) || null;
+  // The register as it was before the last change, so one tap can undo it.
+  const last = useRef(null);
 
   const updateActive = (fn) =>
     setState((s) => ({
       ...s,
-      projects: s.projects.map((p) => (p.id === s.activeId ? fn(structuredClone(p)) : p)),
+      projects: s.projects.map((p) => {
+        if (p.id !== s.activeId) return p;
+        last.current = p;
+        return fn(structuredClone(p));
+      }),
     }));
 
   return {
@@ -49,6 +55,15 @@ export function useStore() {
     removeAdvance: (id) => updateActive((p) => applyOps(p, [{ type: 'remove_advance', id }])),
     setOtRate: (scope, workerId, rate) =>
       updateActive((p) => applyOps(p, [{ type: 'ot_rate', scope, workerId, rate }])),
+    undo: () => {
+      const before = last.current;
+      if (!before) return;
+      last.current = null;
+      setState((s) => ({ ...s, projects: s.projects.map((p) => (p.id === before.id ? before : p)) }));
+    },
+    updateWorker: (workerId, name, wage) =>
+      updateActive((p) => applyOps(p, [{ type: 'edit_worker', workerId, name, wage }])),
+    removeWorker: (workerId) => updateActive((p) => applyOps(p, [{ type: 'remove_worker', workerId }])),
     reset: () => setState((s) => ({ ...initial, lang: s.lang })), // keep the chosen language
   };
 }
@@ -90,6 +105,17 @@ export function applyOps(p, ops) {
       p.payments.push({ id: uid('pay'), workerId: op.workerId, date: op.date, amount: op.amount });
     } else if (op.type === 'add_worker') {
       p.workers.push({ id: uid('w'), name: op.name, wage: op.wage, aliases: [] });
+    } else if (op.type === 'edit_worker') {
+      const w = p.workers.find((x) => x.id === op.workerId);
+      if (w) { w.name = op.name; w.wage = op.wage; }
+    } else if (op.type === 'remove_worker') {
+      // removes the person and everything recorded for them
+      const id = op.workerId;
+      p.workers = p.workers.filter((w) => w.id !== id);
+      for (const day of Object.values(p.attendance)) delete day[id];
+      for (const day of Object.values(p.overtime || {})) delete day[id];
+      p.advances = p.advances.filter((a) => a.workerId !== id);
+      p.payments = p.payments.filter((a) => a.workerId !== id);
     }
   }
   return p;

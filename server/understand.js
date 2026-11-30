@@ -43,7 +43,25 @@ Question types:
 Defaults: week for due/total_due, all for advance, month for hisaab/days/overtime/top/dates_status.
 "pichle mahine" = last_month, "pichle hafte" = last_week. For "who" on a day ("aaj", "kal") give date, not period.
 
+If it IS a question about the register but fits none of the types above (e.g. "which day did the fewest people come", "did Ram earn more in October or November", "who never took leave"): {"kind":"open"}
 If the sentence is not about the register: {"kind":"unknown"}`;
+
+// Open questions: the app sends tables it has already calculated; the model only reads them.
+const ASK = `You answer a site supervisor's question about his labour register, using ONLY the FACTS given.
+The FACTS were calculated by the app and are correct. Rules:
+- Copy numbers exactly as they appear in FACTS. Do not add up, multiply or estimate new totals.
+  Comparing two numbers from FACTS (bigger/smaller, who is first) is fine.
+- If FACTS do not contain the answer, say so in one short sentence and suggest what can be asked instead.
+- Answer in 1-2 short sentences, like a helpful munshi. Use ₹ for money. Mention names and dates when relevant.
+- Reply in the LANGUAGE given: en = simple English; hinglish = Hindi written in English letters; hi = Hindi in Devanagari.
+Reply with JSON only: {"answer":"...","found":true|false}`;
+
+export async function ask(question, facts, lang) {
+  const raw = await chatJSON(ASK, `LANGUAGE: ${lang}\n\nFACTS:\n${facts}\n\nQUESTION: ${question}`);
+  const answer = typeof raw?.answer === 'string' ? raw.answer.trim().slice(0, 600) : '';
+  if (!answer) throw Object.assign(new Error('empty_answer'), { status: 502 });
+  return { kind: 'open', text: answer, found: raw.found !== false, source: 'ai' };
+}
 
 const STATUS = new Set(['present', 'absent', 'half']);
 const QUERY = new Set(['due', 'total_due', 'advance', 'hisaab', 'days', 'overtime', 'wage', 'count', 'team_size', 'when_advance', 'when_paid', 'last_seen', 'dates_status', 'who', 'top']);
@@ -114,6 +132,7 @@ export function validate(raw, workers, today) {
       return { kind: 'ops', ops, ambiguous, unknownNames, source: 'ai' };
     }
   }
+  if (raw?.kind === 'open') return { kind: 'open', source: 'ai' };
   return { kind: 'unknown', source: 'ai' };
 }
 

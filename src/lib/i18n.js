@@ -227,9 +227,20 @@ const STRINGS = {
   op_payment: { en: '{amt} paid to {name}', hinglish: '{name} ko {amt} diye', hi: '{name} को {amt} दिए' },
   op_add_worker: { en: 'New worker: {name}, {amt} per day', hinglish: 'Naya labour: {name}, {amt} roz', hi: 'नया लेबर: {name}, {amt} रोज़' },
   op_overtime: { en: '{name}: {h} overtime ({amt})', hinglish: '{name}: {h} overtime ({amt})', hi: '{name}: {h} ओवरटाइम ({amt})' },
+  vs_ai_answer: { en: 'AI answer, read from your register', hinglish: 'AI ka jawab, aapke register se', hi: 'AI का जवाब, आपके रजिस्टर से' },
+  is_it_right: { en: 'Is that right?', hinglish: 'Sahi hai?', hi: 'सही है?' },
   saved_money: { en: 'Saved. Money noted too.', hinglish: 'Save ho gaya. Paisa bhi likh diya.', hi: 'सेव हो गया। पैसा भी लिख दिया।' },
   saved: { en: 'Attendance saved.', hinglish: 'Haazri save ho gayi.', hi: 'हाज़िरी सेव हो गई।' },
   no_mic_support: { en: 'This browser has no mic support. Use Chrome or type.', hinglish: 'Is browser mein mic support nahi hai. Chrome use karein ya type karein.', hi: 'इस ब्राउज़र में माइक नहीं है। Chrome इस्तेमाल करें या टाइप करें।' },
+
+  /* undo + edit worker */
+  toast_saved: { en: 'Saved', hinglish: 'Save ho gaya', hi: 'सेव हो गया' },
+  toast_removed: { en: '{name} removed', hinglish: '{name} hata diya', hi: '{name} हटा दिया' },
+  undo: { en: 'Undo', hinglish: 'Wapas lo', hi: 'वापस लो' },
+  edit_worker: { en: 'Edit name or wage', hinglish: 'Naam ya dihadi badlo', hi: 'नाम या दिहाड़ी बदलो' },
+  remove_worker: { en: 'Remove from register', hinglish: 'Register se hatao', hi: 'रजिस्टर से हटाओ' },
+  remove_confirm: { en: 'Remove {name}? Their attendance and payments will be deleted too.', hinglish: '{name} ko hatayein? Unki haazri aur paise ka record bhi mit jayega.', hi: '{name} को हटाएँ? उनकी हाज़िरी और पैसों का रिकॉर्ड भी मिट जाएगा।' },
+  wage_note: { en: 'A new wage changes all of their accounts.', hinglish: 'Nayi dihadi se unka poora hisaab badlega.', hi: 'नई दिहाड़ी से उनका पूरा हिसाब बदलेगा।' },
 
   /* periods */
   per_week: { en: 'This week', hinglish: 'Is hafte', hi: 'इस हफ़्ते' },

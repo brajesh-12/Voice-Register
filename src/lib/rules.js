@@ -58,7 +58,65 @@ function tokenize(text) {
     .split(/[\s,.;!?।\-]+/)
     .filter(Boolean)
     .map((raw) => raw.replace(/['’]s$/i, '')) // "Ram's" → "Ram"
-    .map((raw) => ({ raw, n: norm(raw) }));
+    .map((raw) => ({ raw, n: norm(raw) }))
+    .reduce(joinSpokenNumbers, []);
+}
+
+/* ---------- spoken amounts ----------
+   "paanch sau" → 500, "teen hazaar" → 3000, "dhai hazaar" → 2500,
+   "do hazaar paanch sau" → 2500, "saadhe teen hazaar" → 3500, "five hundred" → 500.
+   Only joined when a multiplier (sau / hazaar / lakh) follows, so "do ghante" stays "do". */
+const UNITS = {
+  ek: 1, do: 2, tin: 3, char: 4, panch: 5, pach: 5, chhe: 6, che: 6, chah: 6, sat: 7, ath: 8, nau: 9, das: 10,
+  gyarah: 11, barah: 12, pandrah: 15, bis: 20, pachis: 25, tis: 30, chalis: 40, pachas: 50,
+  one: 1, tvo: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+  tventy: 20, thirty: 30, forty: 40, fifty: 50,
+  dedh: 1.5, dhai: 2.5, adhai: 2.5,
+};
+const TENS = new Set(['bis', 'pachis', 'tis', 'chalis', 'pachas', 'tventy', 'thirty', 'forty', 'fifty']);
+const MULT = { sau: 100, so: 100, hundred: 100, hazar: 1000, hajar: 1000, thousand: 1000, lakh: 100000, lac: 100000 };
+const isDigits = (t) => /^\d+$/.test(t.raw);
+const unitOf = (t) => (isDigits(t) ? Number(t.raw) : UNITS[t.n]);
+
+function joinSpokenNumbers(out, tok) {
+  // Look back at what we've built so far and extend a number if this token is a multiplier
+  // ("paanch" + "sau") or a small part that follows one ("teen sau" + "pachas").
+  const last = out[out.length - 1];
+  const prev = out[out.length - 2];
+  const mult = MULT[tok.n];
+  if (mult && last && unitOf(last) !== undefined && !last.spoken) {
+    // "saadhe teen" + "hazaar" → 3.5 × 1000
+    const half = prev && /^(sadhe|sade)$/.test(prev.n) ? 0.5 : 0;
+    if (half) out.splice(out.length - 2, 1);
+    const value = (unitOf(last) + half) * mult;
+    // "do hazaar" already built, now "paanch sau": add to it
+    const before = out[out.length - 2];
+    if (before?.spoken && before.lastMult > mult) {
+      out.splice(out.length - 1, 1);
+      before.total += value;
+      before.lastMult = mult;
+      before.raw = before.n = String(before.total);
+      return out;
+    }
+    out[out.length - 1] = { raw: String(value), n: String(value), spoken: true, total: value, lastMult: mult };
+    return out;
+  }
+  if (mult === 1000 || mult === 100000) {
+    // "hazaar rupaye" on its own = 1000
+    if (!last || unitOf(last) === undefined) {
+      out.push({ raw: String(mult), n: String(mult), spoken: true, total: mult, lastMult: mult });
+      return out;
+    }
+  }
+  if (last?.spoken && last.lastMult >= 100 && (TENS.has(tok.n) || (isDigits(tok) && Number(tok.raw) < last.lastMult))) {
+    // "teen sau pachas" → 350, "do hazaar 500" → 2500
+    last.total += unitOf(tok);
+    last.lastMult = 1;
+    last.raw = last.n = String(last.total);
+    return out;
+  }
+  out.push(tok);
+  return out;
 }
 
 /* ---------- keyword tests (on normalised tokens) ----------
@@ -98,7 +156,7 @@ const is = {
 // Small spoken numbers: "do ghante", "dedh ghanta"
 const NUMBER_WORDS = {
   ek: 1, do: 2, tin: 3, char: 4, panch: 5, chhe: 6, che: 6, chah: 6, sat: 7, ath: 8, nau: 9, das: 10,
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
+  one: 1, tvo: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
   dedh: 1.5, dhai: 2.5, adha: 0.5,
 };
 function numberAt(token) {

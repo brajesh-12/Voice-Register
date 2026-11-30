@@ -4,7 +4,7 @@ import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config, transcribe } from './providers.js';
-import { understand } from './understand.js';
+import { ask, understand } from './understand.js';
 
 try { process.loadEnvFile?.(); } catch { /* no .env file: Basic mode */ }
 
@@ -42,6 +42,17 @@ app.post('/api/understand', async (req, res) => {
   try {
     const todayKey = /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
     res.json(await understand(text.slice(0, 1000), workers.slice(0, 300), todayKey));
+  } catch (e) {
+    sendError(res, e);
+  }
+});
+
+// Open question → short answer read from the app's own calculated tables.
+app.post('/api/ask', async (req, res) => {
+  const { question, facts, lang } = req.body || {};
+  if (!question || typeof question !== 'string' || typeof facts !== 'string') return res.status(400).json({ error: 'question_required' });
+  try {
+    res.json(await ask(question.slice(0, 500), facts.slice(0, 40000), ['en', 'hinglish', 'hi'].includes(lang) ? lang : 'hinglish'));
   } catch (e) {
     sendError(res, e);
   }

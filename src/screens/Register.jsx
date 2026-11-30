@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Filter, Lightbulb, Mic, Minus, Plus, Search, Timer, Wallet, X } from 'lucide-react';
+import { Filter, Lightbulb, Mic, Minus, Pencil, Plus, Search, Timer, Trash2, Wallet, X } from 'lucide-react';
 import { Avatar } from '../components/Art.jsx';
 import { autoOtRate, dayStatus, HOURS_PER_DAY, otRate, otRateSource, overtimeHours, summaryForDay, rupees } from '../lib/hisaab.js';
 import { prettyDate, todayKey } from '../lib/dates.js';
@@ -18,7 +18,7 @@ const FILTERS = [
 
 // The day's register: summary, search + filter, worker rows (tap a chip to change).
 // The date itself is picked in the blue header (App.jsx).
-export default function Register({ project, date, onSetStatus, onSetDay, onSetOtRate, onRemoveAdvance }) {
+export default function Register({ project, date, onSetStatus, onSetDay, onSetOtRate, onRemoveAdvance, onEditWorker, onRemoveWorker }) {
   const [editing, setEditing] = useState(null); // worker whose day is being edited
   const [hint, setHint] = useState(0);
   const [query, setQuery] = useState('');
@@ -119,6 +119,8 @@ export default function Register({ project, date, onSetStatus, onSetDay, onSetOt
           onSetRate={onSetOtRate}
           advances={project.advances.filter((a) => a.workerId === editing.id && a.date === date)}
           onRemoveAdvance={onRemoveAdvance}
+          onEditWorker={onEditWorker}
+          onRemoveWorker={(id) => { onRemoveWorker(id); setEditing(null); }}
           date={date}
           status={dayStatus(project, date, editing.id)}
           hours={overtimeHours(project, date, editing.id)}
@@ -132,7 +134,8 @@ export default function Register({ project, date, onSetStatus, onSetDay, onSetOt
 
 // One person's day: status + overtime hours (full days only), with the pay shown live,
 // and the overtime rate, which can be changed for this person or the whole site.
-function DaySheet({ project, worker, date, status, hours, advances, onSave, onSetRate, onRemoveAdvance, onClose }) {
+function DaySheet({ project, worker, date, status, hours, advances, onSave, onSetRate, onRemoveAdvance, onEditWorker, onRemoveWorker, onClose }) {
+  const [person, setPerson] = useState(null); // { name, wage } while editing the worker
   const [advance, setAdvance] = useState('');
   const [st, setSt] = useState(status || 'present');
   const [h, setH] = useState(status === 'present' || !status ? hours : 0);
@@ -160,8 +163,36 @@ function DaySheet({ project, worker, date, status, hours, advances, onSave, onSe
             <Avatar name={worker.name} />
             <div><h2>{worker.name}</h2><p className="small muted">{prettyDate(date)} · {t('wage_line', { amt: rupees(worker.wage) })}</p></div>
           </div>
+          <button className="icon-btn" style={{ marginLeft: 'auto' }} aria-label={t('edit_worker')} onClick={() => setPerson(person ? null : { name: worker.name, wage: String(worker.wage) })}>
+            <Pencil size={16} />
+          </button>
           <button className="icon-btn" onClick={onClose} aria-label={t('close')}><X size={18} /></button>
         </div>
+
+        {person && (
+          <div className="rate-edit">
+            <div className="input-row">
+              <label style={{ flex: 1.6, display: 'grid', gap: 4 }}>
+                <span className="small muted">{t('name')}</span>
+                <input className="text-input" value={person.name} onChange={(e) => setPerson({ ...person, name: e.target.value })} />
+              </label>
+              <label style={{ flex: 1, display: 'grid', gap: 4 }}>
+                <span className="small muted">{t('wage_rs')}</span>
+                <input className="text-input" inputMode="numeric" value={person.wage} onChange={(e) => setPerson({ ...person, wage: e.target.value.replace(/[^\d]/g, '') })} />
+              </label>
+            </div>
+            {Number(person.wage) !== worker.wage && <p className="small muted">{t('wage_note')}</p>}
+            <div className="row spread">
+              <button className="btn btn-ghost danger" onClick={() => { if (window.confirm(t('remove_confirm', { name: worker.name }))) onRemoveWorker(worker.id); }}>
+                <Trash2 size={16} /> {t('remove_worker')}
+              </button>
+              <button className="btn btn-soft" disabled={!person.name.trim() || !Number(person.wage)}
+                onClick={() => { onEditWorker(worker.id, person.name.trim(), Number(person.wage)); setPerson(null); }}>
+                {t('save')}
+              </button>
+            </div>
+          </div>
+        )}
 
         <span className="label">{t('attendance')}</span>
         <div className="segmented">
