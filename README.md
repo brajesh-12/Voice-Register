@@ -12,6 +12,21 @@ One sentence updates the whole day's register. Anything involving money is
 shown on a confirm card **and read aloud** before it is saved, and every save
 can be undone.
 
+## Try it online
+
+- **Live demo:** https://voice-register.onrender.com
+- **Demo video (3 min):** https://youtu.be/Ops27lZz3dI
+
+The live demo runs in **Basic mode** (no API keys), exactly like a fresh
+`docker compose up`. Open it in **Google Chrome** and allow the microphone.
+
+- It is on Render's free plan, so after 15 minutes without visitors it sleeps:
+  the **first visit can take up to a minute** to load. After that it is fast.
+- Pick a language, then tap **"Sample register dekho" / "See a sample register"**.
+  Your data stays in your own browser; other visitors don't see it.
+- AI mode (Sarvam speech, understanding and voice) is shown in the video; to run
+  it yourself, add a key as described in [AI mode](#ai-mode-optional).
+
 ## Run it (one command)
 
 ```bash
