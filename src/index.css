@@ -467,3 +467,23 @@ a.btn.disabled { pointer-events: none; opacity: 0.5; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
 .brand img { border-radius: 10px; box-shadow: 0 4px 14px rgba(35, 86, 173, 0.25); }
 .screen.center .brand { justify-content: center; }
+
+/* ---------- voice sheet as a conversation ---------- */
+.chat-sheet { overflow: hidden; }
+.chat { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; min-height: 0; flex: 1; padding-bottom: 4px; }
+.turn { display: flex; flex-direction: column; gap: 10px; }
+.bubble {
+  align-self: flex-end; max-width: 85%;
+  background: var(--accent); color: #fff;
+  padding: 10px 14px; border-radius: 18px 18px 4px 18px;
+  font-size: 16px; line-height: 1.4;
+}
+.bubble.live { background: var(--accent-soft); color: var(--accent-ink); animation: fade 0.2s; }
+.answer-text { font-size: 18px; font-weight: 650; line-height: 1.45; }
+.card.stale { opacity: 0.55; }
+.chat-footer { display: grid; justify-items: center; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); flex-shrink: 0; }
+.chat-footer .input-row { width: 100%; }
+.mic.mic-sm { width: 56px; height: 56px; }
+.mic:disabled { opacity: 0.5; }
+.link-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--accent); padding: 6px 10px; }
+.send-btn { min-height: 48px; width: 52px; padding: 0; }

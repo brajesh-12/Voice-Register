@@ -6,26 +6,36 @@ import { answer } from '../lib/answers.js';
 import { periodRange, PERIOD_LABEL, prettyDate, shortDate } from '../lib/dates.js';
 import { examples } from '../lib/examples.js';
 import { hours, t as tr } from '../lib/i18n.js';
-import { CircleCheck, CircleX, Clock3, HandCoins, IndianRupee, MessageCircle, Mic, Sparkles, Square, Timer, TriangleAlert, UserPlus, Wallet, X } from 'lucide-react';
+import { CircleCheck, CircleX, Clock3, HandCoins, IndianRupee, Keyboard, MessageCircle, Mic, SendHorizontal, Sparkles, Square, Timer, TriangleAlert, UserPlus, Wallet, X } from 'lucide-react';
 
-// The core voice flow: listen → understand → confirm (or answer).
+// The core voice flow, as a short conversation: what you said → what the app understood
+// (confirm card) or its answer. The mic at the bottom asks a follow-up.
 export default function VoiceSheet({ project, status, initialText = '', onApply, onOpenHisaab, onClose }) {
   const [text, setText] = useState(initialText);
   const [listening, setListening] = useState(false);
   const [error, setError] = useState('');
-  const [result, setResult] = useState(null);
+  const [turns, setTurns] = useState([]); // [{ id, said, result }]
   const [thinking, setThinking] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const endRef = useRef(null);
+  const result = turns.at(-1)?.result || null; // the latest reply is the one you can act on
   const useAiMic = Boolean(status?.stt) && recordingSupported;
   const stopRef = useRef(null);
+  const savedRef = useRef(false); // set when the user saves, so closing does not cut off "saved"
 
   const name = (id) => project.workers.find((w) => w.id === id)?.name || '?';
 
   const understand = async (t) => {
     if (!t.trim()) return;
+    stopSpeaking();
+    setError('');
+    setText('');
+    const id = Date.now();
+    setTurns((all) => [...all, { id, said: t.trim(), result: null }]);
     setThinking(true);
     const r = await understandText(t, project, status);
     setThinking(false);
-    setResult(r);
+    setTurns((all) => all.map((x) => (x.id === id ? { ...x, result: r } : x)));
     if (r.kind === 'query') speak(inSpokenLanguage(() => answer(r.query, project).text));
     if (r.kind === 'open') speak(r.spoken || r.text);
     // Money is read back before saving, so a mis-heard amount is caught by ear
@@ -37,14 +47,19 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
 
   useEffect(() => {
     if (initialText) understand(initialText);
-    return () => { stopRef.current?.(true); stopSpeaking(); }; // closed: drop half-recorded audio, stop talking
+    // closed: drop half-recorded audio and stop talking — except the "saved" message, which should finish
+    return () => { stopRef.current?.(true); if (!savedRef.current) stopSpeaking(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // keep the newest message in view
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns, thinking, listening]);
+
   const startListening = () => {
+    stopSpeaking();
     setError('');
-    setResult(null);
     setText('');
+    setTyping(false);
     setListening(true);
     if (useAiMic) {
       // AI mode: record audio → Sarvam speech-to-text on the server
@@ -54,7 +69,7 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
           setThinking(true);
           try {
             const t = await transcribeAudio(blob, project);
-            setText(t);
+            setThinking(false);
             if (t) await understand(t); else setError(tr('vs_no_voice'));
           } catch {
             setError(tr('vs_ai_failed'));
@@ -69,13 +84,11 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
     }
     stopRef.current = listen({
       onPartial: setText,
-      onFinal: (t) => { setListening(false); if (t) { setText(t); understand(t); } },
+      onFinal: (t) => { setListening(false); if (t) understand(t); },
       onError: (msg) => { setListening(false); setError(msg); },
     });
   };
 
-  // Answers are calculated in lib/answers.js (plain code, no AI math).
-  const answerFor = (query) => answer(query, project);
 
   // Each line of the confirm card: [Icon, tone, text]
   function opLine(op) {
@@ -104,134 +117,156 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
   }
 
   const confirm = () => {
+    savedRef.current = true;
     onApply(result.ops);
     const money = result.ops.filter((o) => o.type === 'advance' || o.type === 'payment');
     speak(inSpokenLanguage(() => (money.length ? tr('saved_money') : tr('saved'))));
     onClose();
   };
 
-  const q = result?.kind === 'query' ? result.query : null;
-  const date = result?.ops?.[0]?.date;
-  const title = listening ? tr('vs_listening') : thinking ? tr('vs_thinking') : ['query', 'open'].includes(result?.kind) ? tr('vs_answer') : result?.kind === 'ops' ? tr('vs_understood') : tr('vs_speak');
+  const title = listening ? tr('vs_listening') : thinking ? tr('vs_thinking') : turns.length ? tr('vs_conversation') : tr('vs_speak');
+  const canSpeak = useAiMic || speechSupported;
+  const showTyping = typing || !canSpeak;
+  const latestId = turns.at(-1)?.id;
+
+  // One reply: confirm card, answer, AI answer, or "didn't understand"
+  const reply = (r, latest) => {
+    if (!r) return null;
+    if (r.kind === 'ops') {
+      const date = r.ops?.[0]?.date;
+      return (
+        <div className={`card ${latest ? '' : 'stale'}`}>
+          <p className="small muted" style={{ marginBottom: 4 }}>
+            {date ? `${prettyDate(date)} · ` : ''}{latest ? tr('vs_check') : tr('vs_not_saved')}{r.source === 'ai' ? ' · AI' : ''}
+          </p>
+          {r.ops.flatMap(opLine).map(([Icon, tone, line], i) => (
+            <div className="op" key={i}><span className={`op-icon ${tone}`}><Icon size={18} /></span><span>{line}</span></div>
+          ))}
+          {r.ambiguous.map((a) => (
+            <p key={a.heard} className="warn"><TriangleAlert size={16} /> {tr('vs_ambiguous', { heard: a.heard, options: a.options.map(name).join(tr('vs_or')) })}</p>
+          ))}
+          {(r.unknownNames || []).map((n) => (
+            <p key={n} className="warn"><TriangleAlert size={16} /> {tr('vs_unknown_name', { name: n })}</p>
+          ))}
+          {latest && (
+            <div className="row" style={{ marginTop: 14 }}>
+              <button className="btn btn-soft" onClick={startListening} disabled={!canSpeak}>{tr('change')}</button>
+              <button className="btn btn-primary btn-block" disabled={!r.ops.length} onClick={confirm}>{tr('vs_confirm')}</button>
+            </div>
+          )}
+        </div>
+      );
+    }
+    if (r.kind === 'query') {
+      const q = r.query;
+      const a = answer(q, project);
+      const period = q.period || 'week';
+      return (
+        <div className="card" style={{ display: 'grid', gap: 10 }}>
+          <p className="answer-text">{a.text}</p>
+          {a.items && <ul className="answer-list">{a.items.map((item) => <li key={item}>{item}</li>)}</ul>}
+          {latest && a.share && (
+            <a className="btn btn-primary btn-block" target="_blank" rel="noreferrer"
+              href={whatsappLink(shareText(project, hisaabRows(project, { ...periodRange(period), workerId: q.workerId }), PERIOD_LABEL[period]))}>
+              <MessageCircle size={18} /> {tr('whatsapp')}
+            </a>
+          )}
+          {latest && (a.share || q.period) && (
+            <button className="btn btn-soft btn-block" onClick={() => { onOpenHisaab({ workerId: q.workerId, period }); onClose(); }}>
+              {tr('vs_full')}
+            </button>
+          )}
+        </div>
+      );
+    }
+    if (r.kind === 'open') {
+      return (
+        <div className="card" style={{ display: 'grid', gap: 8 }}>
+          <p className="answer-text">{r.text}</p>
+          <p className="small muted row" style={{ gap: 6 }}><Sparkles size={14} /> {tr('vs_ai_answer')}</p>
+        </div>
+      );
+    }
+    return <p className="warn"><TriangleAlert size={16} /> {tr('vs_not_understood')}</p>;
+  };
+
+  const exampleChips = (
+    <div className="examples">
+      {examples().filter((ex, i) => [0, 3, 4, 6, 8].includes(i)).map((ex) => (
+        <button key={ex.text} className="example" onClick={() => understand(ex.text)}>{ex.text}</button>
+      ))}
+    </div>
+  );
+
+  const typeBox = (
+    <form className="input-row" onSubmit={(e) => { e.preventDefault(); understand(text); }}>
+      <input className="text-input" autoFocus={typing} placeholder={tr('vs_type_ph')} value={text} onChange={(e) => setText(e.target.value)} />
+      <button className="btn btn-primary send-btn" type="submit" disabled={!text.trim() || thinking} aria-label={tr('vs_send')}>
+        <SendHorizontal size={18} />
+      </button>
+    </form>
+  );
 
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet chat-sheet" onClick={(e) => e.stopPropagation()}>
         <div className="grabber" />
         <div className="row spread">
           <h2>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label={tr('close')}><X size={18} /></button>
         </div>
 
-        {listening && (
-          <div className="transcript">
-            {text || <span className="muted">{useAiMic ? tr('vs_speak_then_tap') : tr('vs_speak_dots')}</span>}
-          </div>
-        )}
-
-        {!listening && (
-          <div className="input-row">
-            <input
-              className="text-input"
-              placeholder={tr('vs_type_ph')}
-              value={text}
-              onChange={(e) => { setText(e.target.value); setResult(null); }}
-              onKeyDown={(e) => e.key === 'Enter' && understand(text)}
-            />
-            <button className="btn btn-soft" style={{ minHeight: 48 }} onClick={() => understand(text)} disabled={!text.trim() || thinking}>{tr('vs_understand')}</button>
-          </div>
-        )}
-
-        {thinking && <div className="row" style={{ justifyContent: 'center', padding: 12 }}><span className="spinner" /></div>}
-
-        {!result && !thinking && (
-          <div style={{ display: 'grid', justifyItems: 'center', gap: 8, padding: '4px 0' }}>
-            <button
-              className={`mic ${listening ? 'listening listening-ring' : ''}`}
-              onClick={listening ? () => stopRef.current?.() : startListening}
-              aria-label={listening ? tr('vs_stop') : tr('vs_start')}
-            >
-              {listening ? <Square size={24} fill="currentColor" /> : <Mic size={28} />}
-            </button>
-            <span className="small muted">{listening ? tr('vs_done_tap') : tr('vs_tap_speak')}</span>
-          </div>
-        )}
-        {!speechSupported && !useAiMic && !result && <p className="hint">{tr('vs_no_mic')}</p>}
-        {error && <p className="warn"><TriangleAlert size={16} /> {error}</p>}
-
-        {result?.kind === 'ops' && (
-          <div className="card">
-            <p className="small muted" style={{ marginBottom: 4 }}>
-              {date ? `${prettyDate(date)} · ` : ''}{tr('vs_check')}{result.source === 'ai' ? ' · AI' : ''}
-            </p>
-            {result.ops.flatMap(opLine).map(([Icon, tone, line], i) => (
-              <div className="op" key={i}><span className={`op-icon ${tone}`}><Icon size={18} /></span><span>{line}</span></div>
-            ))}
-            {result.ambiguous.map((a) => (
-              <p key={a.heard} className="warn"><TriangleAlert size={16} /> {tr('vs_ambiguous', { heard: a.heard, options: a.options.map(name).join(tr('vs_or')) })}</p>
-            ))}
-            {(result.unknownNames || []).map((n) => (
-              <p key={n} className="warn"><TriangleAlert size={16} /> {tr('vs_unknown_name', { name: n })}</p>
-            ))}
-            <div className="row" style={{ marginTop: 14 }}>
-              <button className="btn btn-soft" onClick={() => setResult(null)}>{tr('change')}</button>
-              <button className="btn btn-primary btn-block" disabled={!result.ops.length} onClick={confirm}>{tr('vs_confirm')}</button>
+        <div className="chat">
+          {turns.map((turn) => (
+            <div key={turn.id} className="turn">
+              <p className="bubble">{turn.said}</p>
+              {reply(turn.result, turn.id === latestId)}
             </div>
-          </div>
-        )}
+          ))}
 
-        {q && (() => {
-          const a = answerFor(q);
-          const period = q.period || 'week';
-          return (
-            <div className="card" style={{ display: 'grid', gap: 10 }}>
-              <p style={{ fontSize: 18, fontWeight: 650, lineHeight: 1.45 }}>{a.text}</p>
-              {a.items && (
-                <ul className="answer-list">
-                  {a.items.map((item) => <li key={item}>{item}</li>)}
-                </ul>
-              )}
-              {a.share && (
-                <a
-                  className="btn btn-primary btn-block"
-                  href={whatsappLink(shareText(project, hisaabRows(project, { ...periodRange(period), workerId: q.workerId }), PERIOD_LABEL[period]))}
-                  target="_blank" rel="noreferrer"
-                >
-                  <MessageCircle size={18} /> {tr('whatsapp')}
-                </a>
-              )}
-              {(a.share || q.period) && (
-                <button className="btn btn-soft btn-block" onClick={() => { onOpenHisaab({ workerId: q.workerId, period }); onClose(); }}>
-                  {tr('vs_full')}
-                </button>
-              )}
+          {/* while listening: your words appear as you speak */}
+          {listening && (
+            <p className="bubble live">{text || (useAiMic ? tr('vs_speak_dots') : tr('vs_speak_dots'))}</p>
+          )}
+          {thinking && <div className="row" style={{ justifyContent: 'center', padding: 8 }}><span className="spinner" /></div>}
+          {error && <p className="warn"><TriangleAlert size={16} /> {error}</p>}
+          {result?.kind === 'unknown' && !listening && !thinking && exampleChips}
+
+          {/* first open: big mic + what you can say */}
+          {!turns.length && !listening && !thinking && (
+            <div style={{ display: 'grid', gap: 8 }}>
+              <span className="label">{tr('vs_you_can_say')}</span>
+              {exampleChips}
             </div>
-          );
-        })()}
+          )}
+          <div ref={endRef} />
+        </div>
 
-        {result?.kind === 'open' && (
-          <div className="card" style={{ display: 'grid', gap: 8 }}>
-            <p style={{ fontSize: 18, fontWeight: 650, lineHeight: 1.45 }}>{result.text}</p>
-            <p className="small muted row" style={{ gap: 6 }}><Sparkles size={14} /> {tr('vs_ai_answer')}</p>
-          </div>
-        )}
-
-        {result?.kind === 'unknown' && (
-          <p className="warn"><TriangleAlert size={16} /> {tr('vs_not_understood')}</p>
-        )}
-
-        {(!result || result.kind === 'unknown') && !listening && !thinking && (
-          <div style={{ display: 'grid', gap: 8 }}>
-            {!result && <span className="label">{tr('vs_you_can_say')}</span>}
-            <div className="examples">
-              {examples().filter((ex, i) => [0, 3, 4, 6, 8].includes(i)).map((ex) => (
-                <button key={ex.text} className="example" onClick={() => { setText(ex.text); understand(ex.text); }}>
-                  {ex.text}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* bottom: mic for the next question (or the type box) */}
+        <div className="chat-footer">
+          {showTyping ? (
+            <>
+              {typeBox}
+              {canSpeak && <button className="link-btn" onClick={startListening}><Mic size={15} /> {tr('vs_speak_instead')}</button>}
+              {!canSpeak && <p className="hint">{tr('vs_no_mic')}</p>}
+            </>
+          ) : (
+            <>
+              <button
+                className={`mic ${turns.length ? 'mic-sm' : ''} ${listening ? 'listening listening-ring' : ''}`}
+                onClick={listening ? () => stopRef.current?.() : startListening}
+                disabled={thinking}
+                aria-label={listening ? tr('vs_stop') : tr('vs_start')}
+              >
+                {listening ? <Square size={22} fill="currentColor" /> : <Mic size={turns.length ? 24 : 28} />}
+              </button>
+              <span className="small muted">
+                {listening ? tr('vs_done_tap') : turns.length ? tr('vs_follow_up') : tr('vs_tap_speak')}
+              </span>
+              {!listening && <button className="link-btn" onClick={() => setTyping(true)}><Keyboard size={15} /> {tr('vs_type_instead')}</button>}
+            </>
+          )}
+        </div>
       </div>
     </div>
   );
