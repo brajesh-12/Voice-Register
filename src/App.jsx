@@ -4,6 +4,7 @@ import { useStore } from './lib/store.js';
 import { sampleProject, emptyProject } from './lib/sample.js';
 import { examples, GROUPS, groupLabel } from './lib/examples.js';
 import { LANGUAGES, setLanguage, t } from './lib/i18n.js';
+import { setAiVoice } from './lib/speech.js';
 import { EmptyHome, LanguagePicker, TypePicker, Setup, Tutorial } from './screens/Onboarding.jsx';
 import Register from './screens/Register.jsx';
 import Hisaab from './screens/Hisaab.jsx';
@@ -35,7 +36,7 @@ export default function App() {
   };
   const withUndo = (fn, text) => (...args) => { fn(...args); notify(text?.(...args) || t('toast_saved')); };
   const [pickMonth, setPickMonth] = useState(false);
-  useEffect(() => { getStatus().then(setStatus); }, []);
+  useEffect(() => { getStatus().then((s) => { setStatus(s); setAiVoice(s.tts); }); }, []);
   // every t() call below reads this; changing it re-renders the whole app
   setLanguage(state.lang);
   // Hinglish is written in English letters, so only Hindi is marked as Hindi
@@ -99,13 +100,15 @@ export default function App() {
             {state.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             <option value="new">{t('new_register')}</option>
           </select>
+          {/* what you see: the name with the chevron right after it; the select above is invisible */}
+          <span className="site-name">{active.name}</span>
           <ChevronDown size={18} />
         </label>
         <div className="row" style={{ gap: 8 }}>
           <span className={`badge ${status.ai ? 'ai' : ''}`} title={status.ai ? `Speech: ${status.stt || 'browser'} · AI: ${status.llm || 'rules'}` : t('no_key')}>
             {status.ai && <Sparkles size={12} />}{status.ai ? t('ai_mode') : t('basic_mode')}
           </span>
-          <button className="round-btn" onClick={() => setHelp(true)} aria-label={t('help')}><CircleHelp size={20} /></button>
+          <button className="round-btn plain" onClick={() => setHelp(true)} aria-label={t('help')}><CircleHelp size={24} /></button>
         </div>
         </div>
         {tab === 'register' ? (

@@ -307,7 +307,8 @@ export function parse(text, project) {
         continue;
       }
     }
-    if (cHas(is.advance) && amount && ids.length) {
+    const took = cHas((x) => /^(liye|liya|lie|le|tuk|taken|borroved)$/.test(x)) && !cn.includes('ko');
+    if ((cHas(is.advance) || took) && amount && ids.length) {
       money.push({ type: 'advance', workerId: ids[0], amount, date });
     } else if ((cn.includes('ko') || cHas((x) => /^(paid|gave|given|to)$/.test(x))) && cHas(is.pay) && amount && ids.length) {
       money.push({ type: 'payment', workerId: ids[0], amount, date });

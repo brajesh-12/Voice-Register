@@ -21,7 +21,7 @@ Allowed ops:
 - {"type":"add_worker","name":"Name","wage":number}                       // new labour joining, with daily wage: "naya/nayi/naye labour aaya/aayi, Kishan, 600 dihadi", "new worker Kishan 650 per day". A new person is NOT in WORKERS and is NOT an unknown name; "aaya" here does not mean attendance
 - {"type":"wage_change","workerId":"id","wage":number,"from":"YYYY-MM-DD"}  // an EXISTING worker's daily wage changes from a date: "Ram ki dihadi 1 December se 750", "agle mahine se 800" (from = first day of next month), "aaj se" (from = today). Older days keep the old wage.
 - {"type":"overtime","date":"YYYY-MM-DD","workerId":"id","hours":number}  // extra hours after a FULL day ("2 ghante overtime"); never with half day
-One sentence can produce several ops. "aadha din" = half. "kal" = yesterday. Default date is TODAY.
+One sentence can produce several ops. "aadha din" = half. "Ram ne 500 liye" (took money, no "advance" word) = advance; "Ram ko 500 diye" (gave) = payment. "kal" = yesterday. Default date is TODAY.
 Past tense does NOT mean yesterday: "nahi aaye the", "aaya tha", "diye the" still mean TODAY unless the sentence says kal / yesterday / a date.
 Questions about everyone ("kitne logon ne overtime kiya", "sabka advance") have no workerId: use type "who" with the right status, or "total_due".
 A correction like "galti se present laga, X nahi aaya tha" is a "set" with the corrected status.
@@ -57,13 +57,15 @@ The FACTS were calculated by the app and are correct. Rules:
 - If FACTS do not contain the answer, say so in one short sentence and suggest what can be asked instead.
 - Answer in 1-2 short sentences, like a helpful munshi. Use ₹ for money. Mention names and dates when relevant.
 - Reply in the LANGUAGE given: en = simple English; hinglish = Hindi written in English letters; hi = Hindi in Devanagari.
-Reply with JSON only: {"answer":"...","found":true|false}`;
+If LANGUAGE is hinglish, also give the same answer in Devanagari script in "spoken" (it is read aloud by a Hindi voice).
+Reply with JSON only: {"answer":"...","spoken":"...","found":true|false}`;
 
 export async function ask(question, facts, lang) {
   const raw = await chatJSON(ASK, `LANGUAGE: ${lang}\n\nFACTS:\n${facts}\n\nQUESTION: ${question}`);
   const answer = typeof raw?.answer === 'string' ? raw.answer.trim().slice(0, 600) : '';
   if (!answer) throw Object.assign(new Error('empty_answer'), { status: 502 });
-  return { kind: 'open', text: answer, found: raw.found !== false, source: 'ai' };
+  const spoken = typeof raw?.spoken === 'string' && raw.spoken.trim() ? raw.spoken.trim().slice(0, 600) : undefined;
+  return { kind: 'open', text: answer, spoken, found: raw.found !== false, source: 'ai' };
 }
 
 const STATUS = new Set(['present', 'absent', 'half']);

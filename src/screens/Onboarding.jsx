@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, BookOpen, Check, HardHat, Languages, IndianRupee, Mic, MessageCircle, Package, Play, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, BookOpen, Check, HardHat, IndianRupee, Mic, MessageCircle, Package, Play, ShoppingCart, Sparkles, X } from 'lucide-react';
 import MicButton from '../components/MicButton.jsx';
 import WorkerAdder from '../components/WorkerAdder.jsx';
 import { Avatar, RegisterIllustration } from '../components/Art.jsx';
@@ -8,6 +8,16 @@ import { tutorial } from '../lib/examples.js';
 import { COMING_SOON, LANGUAGES, t } from '../lib/i18n.js';
 import { numberWordsToDigits } from '../lib/numbers.js';
 
+// Logo + name, shown on the first screens
+function Brand() {
+  return (
+    <div className="brand">
+      <img src="/logo.svg" alt="" width="40" height="40" />
+      <span>Bol Khata</span>
+    </div>
+  );
+}
+
 /* ---------- 0. Language ---------- */
 // First screen. Each option is written in its own language so anyone can find theirs.
 export function LanguagePicker({ value, onPick, onBack }) {
@@ -15,7 +25,7 @@ export function LanguagePicker({ value, onPick, onBack }) {
   return (
     <div className="screen">
       {onBack && <button className="back" onClick={onBack}><ArrowLeft size={18} /> {t('back')}</button>}
-      <span className="step-icon"><Languages size={26} /></span>
+      <Brand />
       <div style={{ display: 'grid', gap: 6 }}>
         <h1>Choose your language</h1>
         <p className="muted">अपनी भाषा चुनिए · Apni bhasha chuniye</p>
@@ -43,6 +53,7 @@ export function LanguagePicker({ value, onPick, onBack }) {
 export function EmptyHome({ onCreate, onSample }) {
   return (
     <div className="screen center" style={{ gap: 20 }}>
+      <Brand />
       <RegisterIllustration />
       <div style={{ display: 'grid', gap: 8 }}>
         <h1>{t('empty_title')}</h1>

@@ -13,6 +13,7 @@ export function config() {
   const llmKey = env('LLM_API_KEY', sarvamKey);
   return {
     stt: sarvamKey ? { provider: 'sarvam', key: sarvamKey } : null,
+    tts: sarvamKey ? { provider: 'sarvam', key: sarvamKey, speaker: env('TTS_SPEAKER', 'ritu') } : null,
     llm: llmKey
       ? {
           baseUrl: env('LLM_BASE_URL', 'https://api.sarvam.ai/v1').replace(/\/$/, ''),
@@ -21,6 +22,31 @@ export function config() {
         }
       : null,
   };
+}
+
+/* ---------- text to speech (Sarvam Bulbul) ---------- */
+// Returns WAV audio. Hindi and Hinglish replies arrive in Devanagari, which Bulbul reads naturally.
+export async function synthesize(text, lang) {
+  const { tts } = config();
+  if (!tts) throw Object.assign(new Error('tts_not_configured'), { status: 503 });
+  const res = await fetch('https://api.sarvam.ai/text-to-speech', {
+    method: 'POST',
+    headers: { 'api-subscription-key': tts.key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      text: text.slice(0, 500),
+      language_code: lang === 'en' ? 'en-IN' : 'hi-IN',
+      model: 'bulbul:v3',
+      speaker: tts.speaker,
+      pace: 1.0,
+      speech_sample_rate: 22050,
+      enable_preprocessing: true,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!res.ok) throw Object.assign(new Error(`tts_${res.status}: ${(await res.text()).slice(0, 200)}`), { status: 502 });
+  const data = await res.json();
+  if (!data.audios?.[0]) throw Object.assign(new Error('tts_empty'), { status: 502 });
+  return Buffer.from(data.audios[0], 'base64');
 }
 
 /* ---------- speech to text ---------- */

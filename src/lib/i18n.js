@@ -147,6 +147,7 @@ const STRINGS = {
   nobody: { en: 'Nobody found.', hinglish: 'Koi nahi mila.', hi: 'कोई नहीं मिला।' },
   say_hint: { en: 'Say:', hinglish: 'Boliye:', hi: 'बोलिए:' },
   wage_line: { en: '{amt}/day', hinglish: '{amt}/din', hi: '{amt}/दिन' },
+  adv_short: { en: 'adv', hinglish: 'adv', hi: 'एडवांस' },
   adv_inline: { en: 'advance {amt}', hinglish: 'advance {amt}', hi: 'एडवांस {amt}' },
   edit_day: { en: '{name}: attendance and overtime', hinglish: '{name}: haazri aur overtime', hi: '{name}: हाज़िरी और ओवरटाइम' },
 

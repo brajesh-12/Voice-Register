@@ -1,4 +1,4 @@
-# Voice Register
+# Bol Khata — Voice Register
 
 A voice-first register for small contractors: daily labour attendance (haazri),
 overtime, advances, payments and wage statements (hisaab), by speaking in
@@ -24,7 +24,7 @@ Chrome's speech recognition; in other browsers you can still type).
 - No API keys are needed. The app starts in **Basic mode** and the server logs
   `Basic mode (no API key set)`.
 - Pick a language, then tap **"Sample register dekho" / "See a sample register"**
-  to load 6 weeks of demo data for 13 workers.
+  to load 3 months of demo data for 13 workers (up to yesterday; today is left empty to try it).
 
 ## What you can say
 
@@ -60,6 +60,10 @@ Copy `.env.example` to `.env`, add a Sarvam key, and run the same command.
 |---|---|---|
 | Basic (no keys) | Chrome Web Speech | Rule-based parser (`src/lib/rules.js`) |
 | AI (`SARVAM_API_KEY`) | Sarvam `saaras:v4` | Sarvam `sarvam-105b` (or any OpenAI-compatible LLM) |
+
+Spoken replies: the browser voice in Basic mode, Sarvam's Bulbul voice in AI mode.
+Replies are rewritten for listening ("₹15,867" → "15867 रुपये"), and Hinglish
+replies are spoken from their Devanagari version so Hindi voices pronounce them naturally.
 
 AI mode understands free-form speech and answers **open questions** such as
 "Kis din sabse kam log aaye?" by reading tables the app has already calculated.

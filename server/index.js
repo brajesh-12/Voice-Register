@@ -3,7 +3,7 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { config, transcribe } from './providers.js';
+import { config, transcribe, synthesize } from './providers.js';
 import { ask, understand } from './understand.js';
 
 try { process.loadEnvFile?.(); } catch { /* no .env file: Basic mode */ }
@@ -21,6 +21,7 @@ app.get('/api/status', (_req, res) => {
     ai: Boolean(c.stt || c.llm),
     stt: c.stt ? c.stt.provider : null,
     llm: c.llm ? c.llm.model : null,
+    tts: c.tts ? c.tts.provider : null,
   });
 });
 
@@ -43,6 +44,19 @@ app.post('/api/understand', async (req, res) => {
     const todayKey = /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
     res.json(await understand(text.slice(0, 1000), workers.slice(0, 300), todayKey));
   } catch (e) {
+    sendError(res, e);
+  }
+});
+
+// Spoken reply in a natural Indian voice (AI mode only; the browser voice is the fallback)
+app.post('/api/speak', async (req, res) => {
+  const { text, lang } = req.body || {};
+  if (!text || typeof text !== 'string') return res.status(400).json({ error: 'text_required' });
+  try {
+    const audio = await synthesize(text, lang);
+    res.set('Content-Type', 'audio/wav').send(audio);
+  } catch (e) {
+    console.error('[TTS]', e.message);
     sendError(res, e);
   }
 });

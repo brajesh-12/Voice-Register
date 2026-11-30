@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Filter, Lightbulb, Mic, Minus, Pencil, Plus, Search, Timer, Trash2, Wallet, X } from 'lucide-react';
+import { Filter, HandCoins, Lightbulb, Mic, Minus, Pencil, Plus, Search, Timer, Trash2, Wallet, X } from 'lucide-react';
 import { Avatar } from '../components/Art.jsx';
 import { autoOtRate, dayStatus, HOURS_PER_DAY, otRate, otRateSource, overtimeHours, summaryForDay, rupees, upcomingRate, wageOn } from '../lib/hisaab.js';
 import { addDays, prettyDate, shortDate, todayKey } from '../lib/dates.js';
@@ -34,6 +34,8 @@ export default function Register({ project, date, onSetStatus, onSetDay, onSetOt
 
   const advanceFor = (workerId) =>
     project.advances.filter((a) => a.workerId === workerId && a.date === date).reduce((x, a) => x + a.amount, 0);
+  const paidFor = (workerId) =>
+    project.payments.filter((a) => a.workerId === workerId && a.date === date).reduce((x, a) => x + a.amount, 0);
 
   const q = query.trim().toLowerCase();
   const rows = project.workers.filter((w) => {
@@ -86,6 +88,7 @@ export default function Register({ project, date, onSetStatus, onSetDay, onSetOt
         {rows.map((w) => {
           const st = dayStatus(project, date, w.id);
           const adv = advanceFor(w.id);
+          const paid = paidFor(w.id);
           const ot = overtimeHours(project, date, w.id);
           return (
             <div className="person" key={w.id}>
@@ -93,10 +96,12 @@ export default function Register({ project, date, onSetStatus, onSetDay, onSetOt
                 <Avatar name={w.name} />
                 <span className="name">
                   <b>{w.name}</b>
-                  <span>
-                    {t('wage_line', { amt: rupees(wageOn(w, date)) })}{adv ? ` · ${t('adv_inline', { amt: rupees(adv) })}` : ''}
+                  <span className="meta">
+                    {t('wage_line', { amt: rupees(wageOn(w, date)) })}
                     {upcomingRate(w, date) && <span className="ot-tag">{t('wage_next', { amt: rupees(upcomingRate(w, date).wage), date: shortDate(upcomingRate(w, date).from) })}</span>}
                     {ot > 0 && <span className="ot-tag"><Timer size={12} /> {ot}h OT</span>}
+                    {adv > 0 && <span className="ot-tag adv"><Wallet size={12} /> {rupees(adv)} {t('adv_short')}</span>}
+                    {paid > 0 && <span className="ot-tag paid"><HandCoins size={12} /> +{rupees(paid)}</span>}
                   </span>
                 </span>
               </button>

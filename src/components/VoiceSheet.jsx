@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { listen, record, recordingSupported, speak, speechSupported } from '../lib/speech.js';
+import { listen, record, recordingSupported, speak, speechSupported, inSpokenLanguage, stopSpeaking } from '../lib/speech.js';
 import { transcribeAudio, understandText } from '../lib/api.js';
 import { hisaabRows, otRate, rupees, shareText, whatsappLink } from '../lib/hisaab.js';
 import { answer } from '../lib/answers.js';
@@ -26,18 +26,18 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
     const r = await understandText(t, project, status);
     setThinking(false);
     setResult(r);
-    if (r.kind === 'query') speak(answer(r.query, project).text);
-    if (r.kind === 'open') speak(r.text);
+    if (r.kind === 'query') speak(inSpokenLanguage(() => answer(r.query, project).text));
+    if (r.kind === 'open') speak(r.spoken || r.text);
     // Money is read back before saving, so a mis-heard amount is caught by ear
     if (r.kind === 'ops') {
       const money = r.ops.filter((o) => o.type === 'advance' || o.type === 'payment');
-      if (money.length) speak(`${money.flatMap(opLine).map((l) => l[2]).join('. ')}. ${tr('is_it_right')}`);
+      if (money.length) speak(inSpokenLanguage(() => `${money.flatMap(opLine).map((l) => l[2]).join('. ')}. ${tr('is_it_right')}`));
     }
   };
 
   useEffect(() => {
     if (initialText) understand(initialText);
-    return () => stopRef.current?.(true); // closed: throw away any half-recorded audio
+    return () => { stopRef.current?.(true); stopSpeaking(); }; // closed: drop half-recorded audio, stop talking
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -106,7 +106,7 @@ export default function VoiceSheet({ project, status, initialText = '', onApply,
   const confirm = () => {
     onApply(result.ops);
     const money = result.ops.filter((o) => o.type === 'advance' || o.type === 'payment');
-    speak(money.length ? tr('saved_money') : tr('saved'));
+    speak(inSpokenLanguage(() => (money.length ? tr('saved_money') : tr('saved'))));
     onClose();
   };
 

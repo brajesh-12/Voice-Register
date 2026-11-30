@@ -105,13 +105,14 @@ p { margin: 0; line-height: 1.5; }
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 14px 18px 10px; background: var(--bg);
 }
-.site-switch { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.site-switch select {
-  appearance: none; border: 0; background: transparent;
+.site-switch { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; cursor: pointer; }
+/* The real dropdown covers the whole label but is invisible, so a tap anywhere opens it */
+.site-switch select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; appearance: none; border: 0; }
+.site-name {
   font-size: 19px; font-weight: 750; letter-spacing: -0.01em;
-  padding-right: 22px; max-width: 210px; text-overflow: ellipsis; cursor: pointer;
+  max-width: 210px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.site-switch svg { position: absolute; right: 0; pointer-events: none; color: var(--muted); }
+.site-switch svg { pointer-events: none; color: var(--muted); }
 .badge {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 12px; padding: 5px 10px; border-radius: 999px;
@@ -277,7 +278,10 @@ p { margin: 0; line-height: 1.5; }
 .due { font-weight: 750; color: var(--red); }
 .select {
   min-height: 34px; border: 1px solid var(--line); border-radius: 999px;
-  padding: 0 12px; background: var(--surface); font-size: 13px; font-weight: 650;
+  padding: 0 34px 0 14px; font-size: 13px; font-weight: 650; cursor: pointer;
+  /* our own chevron, 12px inside the right edge (the browser's sits on the border) */
+  appearance: none; -webkit-appearance: none;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235b6170' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
 }
 
 /* "aur" divider between typing and speaking */
@@ -287,7 +291,7 @@ p { margin: 0; line-height: 1.5; }
 /* ---------- blue app bar (site + date) ---------- */
 .appbar { background: var(--brand); color: #fff; padding: 14px 18px 16px; display: grid; gap: 14px; }
 .appbar-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.appbar .site-switch select { color: #fff; font-size: 20px; font-weight: 600; padding-left: 0; }
+.appbar .site-name { color: #fff; font-size: 20px; font-weight: 600; }
 .appbar .site-switch select option { color: var(--ink); }
 .appbar .site-switch svg { color: #fff; }
 .site-avatar {
@@ -302,6 +306,9 @@ p { margin: 0; line-height: 1.5; }
   display: grid; place-items: center;
 }
 .round-btn:disabled { opacity: 0.35; }
+/* help: just the icon, no ring */
+.round-btn.plain { border: 0; }
+.round-btn.plain:hover { background: rgba(255, 255, 255, 0.12); }
 .appbar .date-bar b { display: block; font-size: 20px; font-weight: 600; }
 .appbar .date-bar span { font-size: 14px; opacity: 0.85; }
 
@@ -378,6 +385,11 @@ a.btn.disabled { pointer-events: none; opacity: 0.5; }
   padding: 1px 7px; border-radius: 999px; font-size: 12px; font-weight: 600;
   background: var(--accent-soft); color: var(--accent-ink); vertical-align: 1px;
 }
+/* wage + tags on one line, wrapping neatly when there are several */
+.person .name .meta { display: flex; flex-wrap: wrap; align-items: center; column-gap: 6px; row-gap: 4px; }
+.person .name .meta .ot-tag { margin-left: 0; font-size: 12px; color: var(--accent-ink); }
+.person .name .meta .ot-tag.adv { background: #fdf0dc; color: #8a5a12; }   /* advance: amber */
+.person .name .meta .ot-tag.paid { background: #e3f3e8; color: #23703f; }  /* wage paid: green */
 .ot-sub { display: block; font-size: 11px; color: var(--accent); font-weight: 600; }
 .segmented { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--sunken); padding: 4px; border-radius: 14px; }
 .segmented button { min-height: 44px; border-radius: 10px; font-weight: 600; color: var(--muted); }
@@ -450,3 +462,8 @@ a.btn.disabled { pointer-events: none; opacity: 0.5; }
 .btn.danger { color: #c0262d; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); }
+
+/* ---------- logo + name on the first screens ---------- */
+.brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.brand img { border-radius: 10px; box-shadow: 0 4px 14px rgba(35, 86, 173, 0.25); }
+.screen.center .brand { justify-content: center; }
